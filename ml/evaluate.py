@@ -1,4 +1,4 @@
-"""Strict chronological & walk-forward evaluation utilities for WellCast v2."""
+"""Strict chronological & walk-forward evaluation utilities for WellCast v4 Multi-Modal AI."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ FEATURE_COLUMNS: list[str] = [
     "same_season_last_year_depth",
     "yoy_change_mbgl",
     "target_season_2yr_ago_depth",
+    "intra_quarter_delta_mbgl",
     "block_curr_season_hist_mean",
     "block_target_season_hist_mean",
     "prev_anomaly_vs_target_mean",
@@ -30,17 +31,32 @@ FEATURE_COLUMNS: list[str] = [
     "rain_departure_6m_pct",
     "rain_departure_12m_pct",
     "rain_departure_24m_pct",
+    "peak_temp_max_6m_c",
+    "humidity_6m_pct",
+    "soil_moisture_root_3m",
+    "soil_moisture_prof_6m",
+    "hydrothermal_index_6m",
     "lat",
     "lon",
+    "elev_m",
     "well_count",
     "season_code",
 ]
 
-# Monotone constraints matching FEATURE_COLUMNS:
-# Higher precipitation & positive rainfall departures (indices 15..21) -> non-positive (-1) effect on depth_mbgl
-MONOTONE_CONSTRAINTS = (
-    "(" + ",".join("-1" if col.startswith("rain_") else "0" for col in FEATURE_COLUMNS) + ")"
-)
+
+def _feature_monotonicity(col: str) -> int:
+    if col.startswith("rain_") or col.startswith("soil_moisture_") or col == "hydrothermal_index_6m":
+        return -1
+    if col == "peak_temp_max_6m_c":
+        return 1
+    return 0
+
+
+# Hydrogeological monotone constraints matching FEATURE_COLUMNS:
+#   -1: More rainfall / higher satellite soil wetness / higher hydrothermal moisture -> shallower/non-increasing depth_mbgl
+#   +1: Higher 6-month peak max temperature -> higher evapotranspiration & pumping -> deeper/non-decreasing depth_mbgl
+MONOTONE_ARRAY: list[int] = [_feature_monotonicity(col) for col in FEATURE_COLUMNS]
+MONOTONE_CONSTRAINTS: str = "(" + ",".join(str(v) for v in MONOTONE_ARRAY) + ")"
 
 
 def chronological_split(
@@ -56,7 +72,7 @@ def chronological_split(
     if len(years) < 3:
         raise ValueError(f"Need at least 3 distinct target years, got {years}")
 
-    # Select latest year with broad multi-state coverage (>= 10 states if multi-state dataset, and >= 100 rows)
+    # Select latest year with broad multi-state coverage (>= 10 states if multi-state dataset, and >= 50 rows)
     total_states = int(work["state_code"].nunique())
     min_states_req = min(10, total_states)
     viable_years = [
@@ -83,6 +99,7 @@ def chronological_split(
         "train_rows": int(len(train_df)),
         "val_rows": int(len(val_df)),
         "test_rows": int(len(test_df)),
+        "test_states": int(test_df["state_code"].nunique()),
         "max_train_target_date": str(train_df["target_dt"].max().date()),
         "min_test_target_date": str(test_df["target_dt"].min().date()),
     }

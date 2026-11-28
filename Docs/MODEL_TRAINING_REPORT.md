@@ -1,53 +1,62 @@
-# WellCast Pan-India: AI Model Training & Validation Report
+# WellCast Pan-India v4: Stacked Multi-Architecture AI & Validation Report
 
-> **Active Model Artifact:** `xgb-dual-specialist-cqr-v2-20261128` (`ml/artifacts_local/`)  
-> **National Scope:** **35 Indian States & Union Territories** · **675 Districts** · **5,795 Sub-Districts / Blocks** (`3,998` actively forecasted blocks; `1,797` sparse/unmonitored blocks transparently marked `Insufficient Data`)  
-> **Raw Observations Processed:** **2,035,145** official CGWB & GSDA monitoring-well readings + **28,896** NASA POWER agroclimatology grid-months (`172` cells across India)
-
----
-
-## 1. Pan-India ML Architecture
-
-WellCast models **6-month seasonal residual change over the Seasonal Naive baseline** (`y_delta = target_depth_next - prev_depth_mbgl`) across **`45,964` leak-free block-season transitions** (`72,385` total causal feature rows) using:
-
-1. **Global Residual Monotone XGBoost (`model_p50.json`):** `90` trees (`objective = reg:absoluteerror`, `max_depth = 6`, `min_child_weight = 24`, `lr = 0.025`, `L1 = 2.0`, `L2 = 8.0`) with **strictly negative (`-1`) monotone constraints** on all 7 precipitation & drought-anomaly features (`3m`, `6m`, `12m`, `24m` totals and departures).
-2. **Pre-Monsoon Drawdown Specialist (`model_pre_p50.json`):** `76` trees dedicated to `Post-Monsoon (Nov) -> Pre-Monsoon (May)` dry-season drawdown (`w_global = 0.75`, `w_specialist = 0.40`).
-3. **Post-Monsoon Recharge Specialist (`model_post_p50.json`):** `76` trees dedicated to `Pre-Monsoon (May) -> Post-Monsoon (Nov)` monsoon aquifer recharge (`w_specialist = 0.95`).
-4. **Conformalized Quantile Regression (`model_p10.json` + `model_p90.json` + CQR offset `-0.6785 m`):** Calibrated on out-of-fold walk-forward predictions to produce reliable uncertainty bounds across shallow coastal aquifers (`2–6 m`) and deep Indo-Gangetic/Thar aquifers (`30–110 m`).
-5. **State-Aware Hydrogeological Risk Calibration (`ml/risk_rules.py`):** Pairs state-specific depth percentiles (`P65`/`P85`) with universal deep-aquifer stress ceilings (`26 m`) and drawdown velocity rules (`yoy_delta`, `depth_trend_5yr`).
+> **Active Model Artifact:** `wellcast-stacked-xgb-hgb-cqr-v4-20261128` (`ml/artifacts_local/`)  
+> **National Scope:** **35 Indian States & Union Territories** · **674 Districts** · **5,794 Sub-Districts / Blocks** (`4,140` actively forecasted blocks; `1,654` sparse/unmonitored blocks transparently marked `Insufficient Data`)  
+> **Multi-Agency & Satellite Data Scale (2005–2026):** **3,465,391** official CGWB + 10 State Ground Water Department well readings + **1,460,088** multi-modal NASA POWER climate & satellite soil-moisture block-months -> **108,486** leak-free 6-month supervised transitions (`33` features)
 
 ---
 
-## 2. 4-Fold Expanding-Window Walk-Forward CV (`2019–2022`)
+## 1. Stacked Physics-Guided Ensemble Architecture (`6` Artifacts)
+
+WellCast v4 predicts **6-month seasonal residual change over the Seasonal Naive baseline** (`y_delta = target_depth_next - prev_depth_mbgl`) across **`108,486` causal block-season transitions** (`2005–2026`) by combining two distinct gradient-boosting tree architectures with season specialists and conformal quantile calibration:
+
+1. **Global Residual Monotone L1 XGBoost (`model_p50.json`):** `267` depth-wise trees (`objective = reg:absoluteerror`, `max_depth = 6`, `min_child_weight = 24`, `lr = 0.025`, `L1 = 2.0`, `L2 = 8.0`).
+2. **Leaf-Wise Monotone L1 Histogram Gradient Boosting (`model_hgb_p50.joblib`):** `240` iterations of Scikit-Learn `HistGradientBoostingRegressor` (`loss = "absolute_error"`, `max_leaf_nodes = 45`, `max_depth = 7`, `min_samples_leaf = 30`, `l2_regularization = 5.0`), providing structural ensemble diversity against depth-wise XGBoost.
+3. **Pre-Monsoon Drawdown Specialist XGBoost (`model_pre_p50.json`):** `226` trees dedicated to `Post-Monsoon (Nov) -> Pre-Monsoon (May)` dry-season pumping & heatwave drawdown.
+4. **Post-Monsoon Recharge Specialist XGBoost (`model_post_p50.json`):** `226` trees dedicated to `Pre-Monsoon (May) -> Post-Monsoon (Nov)` monsoon infiltration & vadose recharge.
+5. **Walk-Forward Optimized 3-Way Meta-Blend:**
+   - **Pre-Monsoon Target (`season_code = 1`):** `0.35 * Global_XGB + 0.50 * HistGBM + 0.20 * PreSpecialist_XGB`
+   - **Post-Monsoon Target (`season_code = 0`):** `0.15 * HistGBM + 0.65 * PostSpecialist_XGB`
+6. **Conformalized Quantile Regression (`model_p10.json` + `model_p90.json` + CQR offset `-0.0757 m`):** Finite-sample Romano et al. (2019) conformal calibration delivering honest **`76.64%` holdout coverage** across both `2 m` coastal blocks and `118 m` North Gujarat deep alluvial aquifers.
+
+### Physics-Guided Monotonicity Constraints (`MONOTONE_ARRAY` across all `33` features)
+- **`-1` (Moisture -> Non-Increasing Depth):** `rain_3m_mm`, `rain_6m_mm`, `rain_12m_mm`, `rain_24m_mm`, `rain_departure_6m_pct`, `rain_departure_12m_pct`, `rain_departure_24m_pct`, `soil_moisture_root_3m`, `soil_moisture_prof_6m`, `hydrothermal_index_6m`.
+- **`+1` (Extreme Heat -> Non-Decreasing Depth):** `peak_temp_max_6m_c`.
+- **Verified National Scenario Monotonicity (`4,140` blocks):** `normal: 7.821 m` ≤ `minus10: 7.907 m` ≤ `minus20: 7.958 m` ≤ `minus30: 7.994 m`.
+
+---
+
+## 2. 4-Fold Expanding-Window Walk-Forward CV (`2020–2023`)
 
 | Candidate Configuration | Walk-Forward Mean OOF MAE (`m`) | Walk-Forward Baseline MAE (`m`) | OOF Skill vs Baseline | Median Trees |
 |---|---|---|---|---|
-| Seasonal Naive Baseline (`prev_depth_mbgl`) | `1.9579` | `1.9579` | `0.00%` | — |
-| `shallow_l1_strong_reg` (`depth=3`) | `1.8192` | `1.9579` | `+7.08%` | `88` |
-| `balanced_l1_med_reg` (`depth=4`) | `1.8111` | `1.9579` | `+7.50%` | `98` |
-| `deep_l1_conserv_lr` (`depth=5`) | `1.8044` | `1.9579` | `+7.84%` | `92` |
-| **`med_depth6_l1_national` (`depth=6`, Selected)** | **`1.8020`** | **`1.9579`** | **`+7.96%`** | **`90`** |
+| Seasonal Naive Baseline (`prev_depth_mbgl`) | `2.4068` | `2.4068` | `0.00%` | — |
+| `shallow_l1_strong_reg` (`depth=4`) | `2.0972` | `2.4068` | `+12.86%` | `319` |
+| `balanced_l1_med_reg` (`depth=5`) | `2.0892` | `2.4068` | `+13.20%` | `236` |
+| **`deep_l1_national_v4` (`depth=6`, Selected)** | **`2.0856`** | **`2.4068`** | **`+13.35%`** | **`267`** |
+| `deep7_l1_multimodal_v4` (`depth=7`) | `2.0876` | `2.4068` | `+13.26%` | `330` |
 
 ---
 
-## 3. Untouched Multi-State National Holdout Evaluation (`3,651` Block-Seasons)
+## 3. Untouched 2024 Multi-State Holdout & Architecture Ablation (`12` States, `1,939` Rows)
 
-Evaluated strictly chronologically across all monitored Indian states (`Train: 2014–2021` `37,577` rows · `Val: 2022` `3,678` rows · `Untouched Holdout Test: 2023` `3,651` rows; final production models then refit on all `45,964` rows through `2025`):
+Evaluated strictly chronologically (`Train: 2006–2022` `101,286` rows · `Val: 2023` `4,272` rows · `Untouched Holdout Test: 2024` `1,939` rows across `12` states; final production ensemble then refit on all **`108,463`** rows through `2026`):
 
-| Model / Benchmark | Overall MAE (`m`) | Median AE (`m`) | RMSE (`m`) | `R²` | Pre-Monsoon MAE (`2,835` rows) | Post-Monsoon MAE (`816` rows) | Skill vs Baseline |
+| Model / Architecture Ablation | Overall MAE (`m`) | Median AE (`m`) | RMSE (`m`) | `R²` | Pre-Monsoon MAE (`996` rows) | Post-Monsoon MAE (`943` rows) | Skill vs Baseline |
 |---|---|---|---|---|---|---|---|
-| Historical Block Seasonal Climatology | `2.6061` | `1.298` | `5.0835` | `0.6901` | `2.6523` | `2.4457` | `-7.41%` |
-| Seasonal Naive Baseline (Same Season Last Yr) | `2.4264` | `1.250` | `4.9775` | `0.7028` | `2.3186` | `2.8011` | `0.00%` |
-| **WellCast Pan-India Dual-Specialist + CQR** | **`2.0970`** | **`1.010`** | **`4.5560`** | **`0.7510`** | **`1.9914` (`+14.11%`)** | **`2.4640` (`+12.03%`)** | **`+13.58%` MAE (`+19.2%` MedAE)** |
+| Historical Block Seasonal Climatology | `3.4611` | `1.664` | `7.2068` | `0.7816` | `3.6161` | `3.2974` | `-31.31%` |
+| Seasonal Naive Baseline (Same Season Last Yr) | `2.6358` | `1.120` | `6.1133` | `0.8428` | `2.8522` | `2.4072` | `0.00%` |
+| Global Monotone XGBoost Only | `2.3617` | — | — | — | — | — | `+10.40%` |
+| Monotone Scikit-Learn HistGBM Only | `2.3089` | — | — | — | — | — | `+12.40%` |
+| **WellCast v4 Stacked Ensemble + CQR (Production)** | **`2.3261`** | **`1.030`** | **`5.6105`** | **`0.8676`** | **`2.4069` (`+15.61%`)** | **`2.2406` (`+6.92%`)** | **`+11.75%` MAE (`+8.22%` RMSE)** |
 
 ---
 
-## 4. Top Pan-India Hydrological & Spatial Features (`26` Features)
+## 4. Top Multi-Modal Hydrological, Satellite & Topographic Features (`33` Features)
 
-1. `prev_anomaly_vs_target_mean` (`19.32%`) — Causal mean-reversion pull toward each block's historical seasonal equilibrium
-2. `prev_change_mbgl` (`14.33%`) — Preceding 6-month seasonal drawdown / recharge amplitude
-3. `target_season_2yr_ago_depth` (`6.31%`) — Multi-year target-season memory
-4. `season_code` (`5.63%`) — Dry pre-monsoon vs wet post-monsoon transition indicator
-5. `block_hist_std` (`4.87%`) — Aquifer storage elasticity / historical variability signature
-6. `curr_anomaly_vs_season_mean` (`4.05%`) — Current stress relative to block normal
-7. `prev_depth_mbgl` (`3.95%`), `depth_mbgl` (`3.56%`), `same_season_last_year_depth` (`3.34%`), `block_target_season_hist_mean` (`3.28%`), `depth_trend_5yr` (`2.95%`), `lat` (`2.71%`), `district_seasonal_shift` (`2.60%`), and 7 monotone rainfall totals/anomalies (`3m`, `6m`, `12m`, `24m`).
+1. `prev_anomaly_vs_target_mean` (`13.48%`) — Causal mean-reversion pull toward block seasonal equilibrium
+2. `prev_change_mbgl` (`13.41%`) — Preceding 6-month seasonal drawdown/recharge amplitude
+3. `season_code` (`7.51%`) — Dry pre-monsoon vs wet post-monsoon transition regime
+4. `curr_anomaly_vs_season_mean` (`5.37%`) — Current aquifer stress relative to 20-year normal
+5. `lat` (`3.87%`), `yoy_change_mbgl` (`3.58%`), `prev_depth_mbgl` (`3.57%`), `target_season_2yr_ago_depth` (`3.25%`), `district_seasonal_shift` (`3.09%`), `block_hist_std` (`3.02%`)
+6. **New v4 Multi-Modal & Intra-Seasonal Signals:** `hydrothermal_index_6m` (`2.90%`, #11), `humidity_6m_pct` (`2.35%`, #14), `soil_moisture_root_3m` (`1.96%`, #16), `soil_moisture_prof_6m` (`1.70%`, #21), `intra_quarter_delta_mbgl` (`1.56%`, #23, January Rabi & August mid-monsoon velocities), `elev_m` (`1.25%`), and `peak_temp_max_6m_c` (`0.84%`).

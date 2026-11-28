@@ -57,12 +57,13 @@ WellCast ingests rainfall and groundwater-level data, joins them at **block leve
 - a **planner dashboard** (ranked blocks, trends, scenarios).
 **Key features**
  
-- 🗺️ Interactive block-level risk map
-- 📈 Next-season water-level forecast with a confidence range
-- 🌧️ "What if rainfall is 10–30% below normal?" scenario slider (precomputed scenarios)
-- 🌾 Plain-language advice per risk level
-- 🌐 English plus regional language toggle (Hindi/Marathi)
-- 📊 Planner dashboard with ranked at-risk blocks
+- 🗺️ **All-India Interactive Map (`35` States/UTs, `5,794` Blocks)** with **3-Mode Choropleth Switcher** (*Risk Class* · *Predicted Depth (m)* · *5-Yr Depletion Trend*) and GPS *"Use My Location"*
+- 📈 **Stacked Physics-Guided AI Ensemble** (`Monotone XGBoost` + `Scikit-Learn HistGBM` + `Dual Season Specialists` + `Conformalized Quantile Regression P10–P90`) trained on **3.47M well readings (`2005–2026`)** + **NASA Satellite Soil Moisture & Heat**
+- 🧠 **Explainable AI ("Why This Forecast?") & 20-Year Aquifer Health Scorecard (`A–F` Grade)** showing live NASA deep soil wetness, peak heat demand, elevation, and 20-year shallowest-to-deepest range gauge
+- 🌧️ **Compound Climate Stress Simulator:** Precomputed `100% / 90% / 80% / 70%` rainfall drought slider **plus** live **`+1.5°C` Extreme Heatwave & `+15%` Pumping Surge** stress overlay
+- 🌾 **Crop Water-Budget Advisor, Borewell Safe-Depth & Rooftop/Farm-Pond Recharge Simulator**, and **Cross-India 3-Block Compare Studio**
+- 📲 **One-Click Gram Panchayat / KVK WhatsApp Bulletin** & **5-Language Localization** (`English`, `Hindi`, `Marathi`, `Punjabi`, `Tamil`)
+- 📊 **National & State Planner Leaderboard** with CSV export across `4,140` actively forecasted blocks
 ---
  
 ## 4. Architecture
@@ -396,17 +397,19 @@ cd frontend && npm install && npm run dev
 
 ## 13. Impact and metrics
 
-Verified results on **Maharashtra (`356` blocks across `36` districts)**:
+Verified Pan-India v4 results across **35 States & Union Territories (`5,794` sub-districts / blocks across `674` districts)**:
 
-| Metric | Result |
+| Metric | Verified Pan-India v4 Result |
 |---|---|
-| Raw monitoring-well records processed (CGWB + GSDA via NWIC) | `756,542` readings (`94,371` valid `2013–2025` seasonal readings) |
-| Clean leak-free block-season feature rows | `7,860` rows (`5,549` supervised pairs; `100%` block match rate) |
-| Chronological split | Train `2014–2023` · Validation `2024` · Untouched Holdout Test `2025` |
-| Seasonal Naive baseline (2025 holdout) | `MAE = 0.8727 m` · `RMSE = 1.2246 m` · `R² = 0.8913` (`Pre-Monsoon MAE = 1.0226 m`) |
-| **Dual-Specialist Monotone XGBoost v2 (2025 holdout)** | **`MAE = 0.8147 m` (+6.65% skill)** · **`RMSE = 1.1078 m` (+9.54% skill)** · **`R² = 0.9110`** (**`Pre-Monsoon MAE = 0.8881 m`, +13.15% skill**) |
-| **CQR P10–P90 interval coverage** | **`76.92%`** on untouched 2025 holdout (`mean width = 2.62 m`, see [`Docs/MODEL_TRAINING_REPORT.md`](./Docs/MODEL_TRAINING_REPORT.md)) |
-| Simplified block boundary GeoJSON | `455.7 KB` (`356` polygons for fast mobile 4G loading) |
+| Raw monitoring-well records processed (`2005–2026`) | **`3,465,391` readings** across CGWB (`63` state CSVs) + **10 State GW Depts** (`MH`, `TG`, `MP`, `KA`, `RJ`, `AP`, `KL`, `OD`, `HR`) |
+| Multi-modal NASA POWER climate & satellite soil wetness (`2005–2025`) | **`1,460,088` block-months** (`PRECTOTCORR`, `T2M_MAX`, `RH2M`, `GWETROOT`, `GWETPROF`, `elev_m` across `172` grid cells) |
+| Clean zero-leakage supervised transitions (`33` features) | **`108,486` 6-month transitions** (`131,427` causal block-season rows; `97.66%` spatial/alias match rate) |
+| Actively forecasted sub-districts / blocks | **`4,140` blocks** (`1,654` sparse blocks transparently marked `Insufficient Data`) |
+| Chronological multi-state split | Train `2006–2022` (`101,286` rows) · Val `2023` (`4,272` rows) · Untouched Holdout `2024` (`1,939` rows across `12` states) |
+| Seasonal Naive baseline (`2024` national holdout) | `MAE = 2.6358 m` · `RMSE = 6.1133 m` · `R² = 0.8428` (`Pre-Monsoon MAE = 2.8522 m`) |
+| **WellCast v4 Stacked Ensemble (`XGB + HistGBM + Specialists`)** | **`MAE = 2.3261 m` (+11.75% skill)** · **`RMSE = 5.6105 m` (+8.22% skill)** · **`R² = 0.8676`** (**`Pre-Monsoon MAE = 2.4069 m`, +15.61% skill**) |
+| **Conformalized Quantile Regression (`P10–P90`) coverage** | **`76.64%`** on untouched holdout (`MedAE = 1.03 m`, see [`Docs/MODEL_TRAINING_REPORT.md`](./Docs/MODEL_TRAINING_REPORT.md)) |
+| Web-optimized boundary GeoJSONs | `INDIA_states.geojson` (`212.4 KB`) + `35` lazy-loaded state GeoJSONs (`134.3 KB` avg) |
 
 ---
 

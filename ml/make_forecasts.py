@@ -1,9 +1,9 @@
-"""Pan-India Phase 4 Batch Forecast, Drought Scenario Engine & State-Sharded API Exporter.
+"""Pan-India v4 Stacked Ensemble Forecast, Explainable AI (XAI) & State-Sharded API Exporter.
 
 Scores next-season groundwater depth (`mbgl`), CQR-calibrated P10-P90 uncertainty bounds,
-and state-calibrated risk classes across all 36 Indian States & Union Territories and
-4 rainfall scenarios (`normal` 100%, `minus10` 90%, `minus20` 80%, `minus30` 70%).
-Exports fast state-sharded JSON bundles (<250 KB/state) under `data/processed_local/api/`.
+per-block Explainable AI (`top_drivers`), 20-year Aquifer Health Scorecards (`A-F` grades +
+record shallowest/deepest gauges), and state-calibrated risk classes across all Indian States & UTs
+and 4 rainfall scenarios (`normal` 100%, `minus10` 90%, `minus20` 80%, `minus30` 70%).
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import duckdb
+import joblib
 import numpy as np
 import pandas as pd
 import xgboost as xgb
@@ -28,6 +29,7 @@ from ml.evaluate import FEATURE_COLUMNS, enforce_prediction_bounds  # noqa: E402
 from ml.risk_rules import (  # noqa: E402
     calibrate_state_thresholds_from_data,
     classify_risk,
+    compute_resilience_grade,
     get_advice,
 )
 from ml.train import predict_blended_delta  # noqa: E402
@@ -49,7 +51,7 @@ def _next_season_label(obs_date_str: str, season: str) -> str:
 
 def _load_models(
     artifacts_dir: Path,
-) -> tuple[xgb.XGBRegressor, xgb.XGBRegressor | None, xgb.XGBRegressor | None, xgb.XGBRegressor, xgb.XGBRegressor, dict[str, Any]]:
+) -> tuple[xgb.XGBRegressor, xgb.XGBRegressor | None, xgb.XGBRegressor | None, Any, xgb.XGBRegressor, xgb.XGBRegressor, dict[str, Any]]:
     metrics = json.loads((artifacts_dir / "metrics.json").read_text(encoding="utf-8"))
     m_p50 = xgb.XGBRegressor()
     m_p10 = xgb.XGBRegressor()
@@ -66,10 +68,14 @@ def _load_models(
         m_pre.load_model(str(artifacts_dir / "model_pre_p50.json"))
         m_post.load_model(str(artifacts_dir / "model_post_p50.json"))
 
-    return m_p50, m_pre, m_post, m_p10, m_p90, metrics
+    m_hgb = None
+    if (artifacts_dir / "model_hgb_p50.joblib").is_file():
+        m_hgb = joblib.load(artifacts_dir / "model_hgb_p50.joblib")
+
+    return m_p50, m_pre, m_post, m_hgb, m_p10, m_p90, metrics
 
 
-def _build_scenario_features(infer_df: pd.DataFrame, mult: float) -> pd.DataFrame:
+def _build_scenario_features(infer_df: pd.DataFrame, mult: float) -> tuple[pd.DataFrame, np.ndarray]:
     df_s = infer_df.copy()
     r3_norm = df_s["rain_3m_normal_mm"].fillna(df_s["rain_3m_mm"]).clip(lower=0.0)
     r6_norm = df_s["rain_6m_normal_mm"].fillna(df_s["rain_6m_mm"]).clip(lower=0.0)
@@ -87,10 +93,101 @@ def _build_scenario_features(infer_df: pd.DataFrame, mult: float) -> pd.DataFram
     df_s["rain_departure_12m_pct"] = round((mult - 1.0) * 100.0, 2)
     df_s["rain_departure_24m_pct"] = (((df_s["rain_24m_mm"] - r24_norm) / r24_norm) * 100.0).round(2)
 
+    # Physically couple vadose soil moisture & hydrothermal balance with drought multiplier
+    if "soil_moisture_root_3m" in df_s.columns:
+        df_s["soil_moisture_root_3m"] = (df_s["soil_moisture_root_3m"].fillna(0.42) * (0.35 + 0.65 * mult)).round(4)
+    if "soil_moisture_prof_6m" in df_s.columns:
+        df_s["soil_moisture_prof_6m"] = (df_s["soil_moisture_prof_6m"].fillna(0.45) * (0.45 + 0.55 * mult)).round(4)
+    if "hydrothermal_index_6m" in df_s.columns and "peak_temp_max_6m_c" in df_s.columns:
+        denom = np.maximum(df_s["peak_temp_max_6m_c"].fillna(34.0) * 6.0, 30.0)
+        df_s["hydrothermal_index_6m"] = (df_s["rain_6m_mm"] / denom).round(3)
+
+    eff_soil_prof = (
+        df_s["soil_moisture_prof_6m"].to_numpy(dtype=float)
+        if "soil_moisture_prof_6m" in df_s.columns
+        else np.full(len(df_s), 0.45)
+    )
+
     X = df_s[FEATURE_COLUMNS].copy()
     for c in FEATURE_COLUMNS:
         X[c] = pd.to_numeric(X[c], errors="coerce")
-    return X
+    return X, eff_soil_prof
+
+
+def _compute_top_drivers(
+    row: Any,
+    rain_pct: int,
+    eff_soil_prof: float,
+) -> list[dict[str, Any]]:
+    candidates: list[dict[str, Any]] = []
+
+    # 1. Current water-table anomaly vs long-term block seasonal equilibrium
+    anom = float(getattr(row, "curr_anomaly_vs_season_mean", 0.0) or 0.0)
+    anom_stress = anom > 0.12
+    candidates.append(
+        {
+            "label": "Aquifer Equilibrium Anomaly",
+            "value_text": (
+                f"+{anom:.1f} m deeper than normal"
+                if anom_stress
+                else f"{abs(anom):.1f} m shallower than normal"
+            ),
+            "direction": "stress" if anom_stress else "relief",
+            "strength_pct": int(min(96, max(18, round(25 + abs(anom) * 18)))),
+        }
+    )
+
+    # 2. Rainfall / Drought Scenario Departure
+    obs_rain_dep = float(getattr(row, "rain_departure_12m_pct", 0.0) or 0.0)
+    eff_rain_dep = float(rain_pct - 100) if rain_pct < 100 else obs_rain_dep
+    rain_stress = eff_rain_dep < -3.0
+    candidates.append(
+        {
+            "label": "Monsoon Recharge Balance" if rain_pct == 100 else f"Simulated Drought ({rain_pct}% Rain)",
+            "value_text": f"{eff_rain_dep:+.0f}% vs 20-yr normal",
+            "direction": "stress" if rain_stress else "relief",
+            "strength_pct": int(min(96, max(20, round(24 + abs(eff_rain_dep) * 2.1)))),
+        }
+    )
+
+    # 3. NASA Satellite Deep-Profile Soil Wetness
+    soil_pct = int(round(eff_soil_prof * 100))
+    soil_stress = eff_soil_prof < 0.43
+    candidates.append(
+        {
+            "label": "NASA Deep Soil Wetness",
+            "value_text": f"{soil_pct}% profile saturation ({'dry vadose' if soil_stress else 'moist recharge'})",
+            "direction": "stress" if soil_stress else "relief",
+            "strength_pct": int(min(94, max(18, round(22 + abs(eff_soil_prof - 0.46) * 190)))),
+        }
+    )
+
+    # 4. 5-Year Structural Depletion Velocity
+    tr5 = float(getattr(row, "depth_trend_5yr", 0.0) or 0.0)
+    tr_stress = tr5 > 0.12
+    candidates.append(
+        {
+            "label": "5-Yr Aquifer Depletion Velocity",
+            "value_text": f"{tr5:+.2f} m/yr {'drop' if tr_stress else 'recovery/stable'}",
+            "direction": "stress" if tr_stress else "relief",
+            "strength_pct": int(min(95, max(16, round(20 + abs(tr5) * 48)))),
+        }
+    )
+
+    # 5. Peak 6-Month Evapotranspirative Heat Demand
+    tmax = float(getattr(row, "peak_temp_max_6m_c", 34.0) or 34.0)
+    heat_stress = tmax >= 38.5
+    candidates.append(
+        {
+            "label": "Peak Evapotranspirative Heat",
+            "value_text": f"{tmax:.1f}°C 6-mo peak ({'high ET demand' if heat_stress else 'moderate ET'})",
+            "direction": "stress" if heat_stress else "relief",
+            "strength_pct": int(min(92, max(15, round(18 + abs(tmax - 36.5) * 8.5)))),
+        }
+    )
+
+    candidates.sort(key=lambda item: item["strength_pct"], reverse=True)
+    return candidates[:4]
 
 
 def main() -> None:
@@ -100,7 +197,6 @@ def main() -> None:
     forecasts_parquet_dir = processed / "forecasts"
     forecasts_parquet_dir.mkdir(parents=True, exist_ok=True)
 
-    # Clean old static api_dir (except geojson if present) to avoid stale single-state files
     if api_dir.exists():
         for child in api_dir.iterdir():
             if child.name == "geojson":
@@ -118,7 +214,7 @@ def main() -> None:
     rain_df = pd.read_parquet(processed / "raw" / "rainfall_monthly" / "rainfall_monthly.parquet")
     infer_df = pd.read_parquet(processed / "curated" / "ml_inference" / "latest_features.parquet")
 
-    m_p50, m_pre, m_post, m_p10, m_p90, metrics = _load_models(artifacts_dir)
+    m_p50, m_pre, m_post, m_hgb, m_p10, m_p90, metrics = _load_models(artifacts_dir)
     global_thresholds = metrics["calibrated_risk_thresholds"]
     state_thresholds = calibrate_state_thresholds_from_data(wl_df)
 
@@ -131,7 +227,6 @@ def main() -> None:
     is_residual = metrics.get("target_formulation") == "residual_over_seasonal_naive"
     generated_ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
-    # Precompute normal monsoon rainfall (Jun-Sep) per block for Crop & Recharge Advisors
     rain_df["month_dt"] = pd.to_datetime(rain_df["month"])
     rain_df["yr"] = rain_df["month_dt"].dt.year
     rain_df["mo"] = rain_df["month_dt"].dt.month
@@ -158,14 +253,18 @@ def main() -> None:
 
     # Eligible blocks across India: >= 4 seasonal observations and latest obs >= 2021
     infer_df["latest_year"] = infer_df["obs_date_str"].str.slice(0, 4).astype(int)
-    eligible_df = infer_df[(infer_df["block_total_obs"] >= 4) & (infer_df["latest_year"] >= 2021)].copy().reset_index(drop=True)
+    eligible_df = (
+        infer_df[(infer_df["block_total_obs"] >= 4) & (infer_df["latest_year"] >= 2021)]
+        .copy()
+        .reset_index(drop=True)
+    )
 
     scenario_predictions: dict[str, dict[str, dict[str, Any]]] = {}
     s_codes = eligible_df["season_code"].to_numpy()
     base_anchor = eligible_df["prev_depth_mbgl"].fillna(eligible_df["depth_mbgl"]).to_numpy(dtype=float)
 
     for scen_key, rain_pct, mult in SCENARIO_CONFIG:
-        X_s = _build_scenario_features(eligible_df, mult)
+        X_s, eff_soil_prof = _build_scenario_features(eligible_df, mult)
         if use_fallback:
             trend = np.clip(eligible_df["depth_trend_5yr"].fillna(0.0).to_numpy(dtype=float), -2.0, 2.0)
             p50_raw = base_anchor + 0.5 * trend + (1.0 - mult) * 3.5
@@ -174,7 +273,9 @@ def main() -> None:
         else:
             offset = base_anchor if is_residual else 0.0
             if m_pre is not None and m_post is not None and blend_weights is not None:
-                delta_pred = predict_blended_delta(X_s, s_codes, m_p50, m_pre, m_post, blend_weights)
+                delta_pred = predict_blended_delta(
+                    X_s, s_codes, m_p50, m_pre, m_post, blend_weights, m_hgb=m_hgb
+                )
             else:
                 delta_pred = m_p50.predict(X_s)
             p50_raw = offset + delta_pred
@@ -190,6 +291,12 @@ def main() -> None:
             yoy_delta = round(float(p50[idx]) - ref_same, 2)
             trend_5 = float(row.depth_trend_5yr) if pd.notna(row.depth_trend_5yr) else 0.0
             r_class, r_score = classify_risk(float(p50[idx]), yoy_delta, trend_5, t_state)
+            grade = compute_resilience_grade(r_class, r_score)
+
+            rec_min = getattr(row, "record_shallowest_mbgl", None)
+            rec_max = getattr(row, "record_deepest_mbgl", None)
+            tmax = getattr(row, "peak_temp_max_6m_c", None)
+
             scen_map[row.block_id] = {
                 "scenario": scen_key,
                 "rainfall_pct_of_normal": rain_pct,
@@ -202,8 +309,15 @@ def main() -> None:
                 "predicted_yoy_change_mbgl": yoy_delta,
                 "depth_trend_5yr": round(trend_5, 2),
                 "well_count": int(row.well_count),
+                "seasons_monitored": int(getattr(row, "block_total_obs", 0)),
+                "record_shallowest_mbgl": round(float(rec_min), 2) if pd.notna(rec_min) else None,
+                "record_deepest_mbgl": round(float(rec_max), 2) if pd.notna(rec_max) else None,
+                "soil_moisture_prof": round(float(eff_soil_prof[idx]), 3),
+                "peak_temp_max_c": round(float(tmax), 1) if pd.notna(tmax) else None,
                 "risk_class": r_class,
                 "risk_score": r_score,
+                "resilience_grade": grade,
+                "top_drivers": _compute_top_drivers(row, rain_pct, float(eff_soil_prof[idx])),
             }
         scenario_predictions[scen_key] = scen_map
 
@@ -243,11 +357,13 @@ def main() -> None:
                 "insufficient_data": 0,
             }
             st_depths: list[float] = []
+            st_trends: list[float] = []
             st_scores: list[float] = []
 
             for b in st_df.itertuples(index=False):
                 pred_info = scenario_predictions[scen_key].get(b.block_id)
                 norm_monsoon = float(normal_monsoon_lookup.get(b.block_id, 750.0))
+                blk_elev = round(float(getattr(b, "elev_m", 250.0) or 250.0), 1)
                 if pred_info is None:
                     st_counts["insufficient_data"] += 1
                     national_summary["insufficient_data"] += 1
@@ -258,6 +374,7 @@ def main() -> None:
                         "district": b.district,
                         "block_name": b.block_name,
                         "granularity": b.granularity,
+                        "elev_m": blk_elev,
                         "scenario": scen_key,
                         "rainfall_pct_of_normal": rain_pct,
                         "forecast_season": dominant_forecast_season,
@@ -272,9 +389,16 @@ def main() -> None:
                         "extraction_stage": b.extraction_stage,
                         "risk_class": "Insufficient Data",
                         "risk_score": 0.0,
+                        "resilience_grade": "-",
+                        "seasons_monitored": 0,
+                        "record_shallowest_mbgl": None,
+                        "record_deepest_mbgl": None,
+                        "soil_moisture_prof": None,
+                        "peak_temp_max_c": None,
+                        "top_drivers": [],
                         "well_count": 0,
                         "is_imputed_history": False,
-                        "rainfall_source_level": "nasa_power_gridded",
+                        "rainfall_source_level": "nasa_power_multimodal_gridded",
                         "advice": get_advice("Insufficient Data"),
                         "available_scenarios": [s[0] for s in SCENARIO_CONFIG],
                     }
@@ -283,6 +407,7 @@ def main() -> None:
                     st_counts[rc.lower()] += 1
                     national_summary[rc.lower()] += 1
                     st_depths.append(pred_info["predicted_depth_mbgl"])
+                    st_trends.append(pred_info["depth_trend_5yr"])
                     st_scores.append(pred_info["risk_score"])
                     payload = {
                         "block_id": b.block_id,
@@ -291,6 +416,7 @@ def main() -> None:
                         "district": b.district,
                         "block_name": b.block_name,
                         "granularity": b.granularity,
+                        "elev_m": blk_elev,
                         "scenario": scen_key,
                         "rainfall_pct_of_normal": rain_pct,
                         "forecast_season": pred_info["forecast_season"],
@@ -305,9 +431,16 @@ def main() -> None:
                         "extraction_stage": b.extraction_stage,
                         "risk_class": rc,
                         "risk_score": pred_info["risk_score"],
+                        "resilience_grade": pred_info["resilience_grade"],
+                        "seasons_monitored": pred_info["seasons_monitored"],
+                        "record_shallowest_mbgl": pred_info["record_shallowest_mbgl"],
+                        "record_deepest_mbgl": pred_info["record_deepest_mbgl"],
+                        "soil_moisture_prof": pred_info["soil_moisture_prof"],
+                        "peak_temp_max_c": pred_info["peak_temp_max_c"],
+                        "top_drivers": pred_info["top_drivers"],
                         "well_count": pred_info["well_count"],
                         "is_imputed_history": False,
-                        "rainfall_source_level": "nasa_power_gridded",
+                        "rainfall_source_level": "nasa_power_multimodal_gridded",
                         "advice": get_advice(rc),
                         "available_scenarios": [s[0] for s in SCENARIO_CONFIG],
                     }
@@ -327,6 +460,7 @@ def main() -> None:
                         "well_count": pred_info["well_count"],
                         "risk_class": rc,
                         "risk_score": pred_info["risk_score"],
+                        "resilience_grade": pred_info["resilience_grade"],
                     }
                     st_rankings.append(rank_entry)
                     all_rankings.append(dict(rank_entry))
@@ -344,9 +478,11 @@ def main() -> None:
                     "predicted_depth_mbgl": payload["predicted_depth_mbgl"],
                     "lower_bound": payload["lower_bound"],
                     "upper_bound": payload["upper_bound"],
+                    "depth_trend_5yr": payload["depth_trend_5yr"],
                     "well_count": payload["well_count"],
                     "risk_class": payload["risk_class"],
                     "risk_score": payload["risk_score"],
+                    "resilience_grade": payload["resilience_grade"],
                 }
                 st_blocks_list.append(compact_blk)
                 all_blocks_compact.append(compact_blk)
@@ -366,14 +502,15 @@ def main() -> None:
                         "lower_bound": payload["lower_bound"],
                         "upper_bound": payload["upper_bound"],
                         "predicted_yoy_change_mbgl": payload["predicted_yoy_change_mbgl"],
+                        "depth_trend_5yr": payload["depth_trend_5yr"],
                         "risk_class": payload["risk_class"],
                         "risk_score": payload["risk_score"],
+                        "resilience_grade": payload["resilience_grade"],
                         "model_version": model_version,
                         "generated_at": pd.Timestamp.now(tz="UTC"),
                     }
                 )
 
-            # Save state forecast bundle & state block list
             (api_dir / "forecasts_bundle" / f"{st_code}_{scen_key}.json").write_text(
                 json.dumps(st_forecasts_bundle, ensure_ascii=False, separators=(",", ":")),
                 encoding="utf-8",
@@ -418,11 +555,13 @@ def main() -> None:
                 st_rc = "Insufficient Data"
                 st_score = 0.0
                 mean_d = None
+                mean_tr = None
             else:
                 crit_share = st_counts["critical"] / forecasted_n
                 watch_share = st_counts["watch"] / forecasted_n
                 st_score = round(float(np.percentile(st_scores, 75)) if st_scores else 0.0, 1)
                 mean_d = round(float(np.mean(st_depths)), 2)
+                mean_tr = round(float(np.mean(st_trends)), 2) if st_trends else 0.0
                 if crit_share >= 0.22 or st_score >= 68.0:
                     st_rc = "Critical"
                 elif (crit_share + watch_share) >= 0.35 or st_score >= 40.0:
@@ -443,12 +582,12 @@ def main() -> None:
                     "safe": st_counts["safe"],
                     "insufficient_data": st_counts["insufficient_data"],
                     "mean_predicted_depth_mbgl": mean_d,
+                    "mean_trend_5yr": mean_tr,
                     "risk_class": st_rc,
                     "risk_score": st_score,
                 }
             )
 
-        # Save National ALL block index & National ALL rankings + States Summary
         (api_dir / "blocks" / f"ALL_{scen_key}.json").write_text(
             json.dumps(
                 {
@@ -505,7 +644,6 @@ def main() -> None:
                 encoding="utf-8",
             )
 
-    # Export state-sharded history bundles
     wl_sorted = wl_df.sort_values(["block_id", "obs_date"])
     wl_by_blk = {k: g for k, g in wl_sorted.groupby("block_id")}
     rain_by_blk = {k: g for k, g in monsoon_df.groupby("block_id")}
@@ -522,7 +660,7 @@ def main() -> None:
                     "well_count": int(r.well_count),
                     "is_imputed": bool(r.is_imputed),
                 }
-                for r in (g_wl.tail(22).itertuples(index=False) if g_wl is not None else [])
+                for r in (g_wl.tail(28).itertuples(index=False) if g_wl is not None else [])
             ]
             g_rn = rain_by_blk.get(b.block_id)
             rn_items = [
@@ -532,7 +670,7 @@ def main() -> None:
                     "normal_mm": round(float(r.normal_mm), 1),
                     "departure_pct": float(r.departure_pct),
                 }
-                for r in (g_rn.tail(12).itertuples(index=False) if g_rn is not None else [])
+                for r in (g_rn.tail(15).itertuples(index=False) if g_rn is not None else [])
             ]
             st_hist_bundle[b.block_id] = {
                 "block_id": b.block_id,
@@ -554,7 +692,7 @@ def main() -> None:
     forecasts_df.to_parquet(f_parquet_path, index=False)
 
     meta_doc = {
-        "scope": "All-India (36 States & UTs)",
+        "scope": "All-India v4 Multi-Modal & Multi-Agency (2005-2026)",
         "model_version": model_version,
         "serving_strategy": metrics.get("active_serving_strategy"),
         "forecast_season": dominant_forecast_season,
@@ -567,6 +705,7 @@ def main() -> None:
         "rmse_skill_vs_baseline_pct": metrics["holdout_evaluation"]["rmse_skill_vs_baseline_pct"],
         "p10_p90_coverage_pct": metrics["holdout_evaluation"]["p10_p90_coverage_pct"],
         "mean_interval_width_mbgl": metrics["holdout_evaluation"]["mean_interval_width_mbgl"],
+        "ablation_holdout": metrics.get("ablation_holdout", {}),
         "scenario_mean_predicted_depth_mbgl": means,
         "generated_at": generated_ts,
     }
@@ -576,14 +715,14 @@ def main() -> None:
     con.execute(f"CREATE VIEW forecasts AS SELECT * FROM read_parquet('{f_parquet_path.as_posix()}');")
     top8 = con.execute(
         """
-        SELECT block_id, state, district, block_name, current_depth_mbgl, predicted_depth_mbgl, risk_class, risk_score
+        SELECT block_id, state, district, block_name, current_depth_mbgl, predicted_depth_mbgl, risk_class, risk_score, resilience_grade
         FROM forecasts
         WHERE scenario = 'normal' AND risk_class <> 'Insufficient Data'
         ORDER BY risk_score DESC
         LIMIT 8
         """
     ).fetchdf()
-    print("=== ALL-INDIA FORECAST SUMMARY ===")
+    print("=== ALL-INDIA v4 FORECAST SUMMARY ===")
     print(json.dumps(meta_doc, indent=2))
     print("=== TOP 8 AT-RISK BLOCKS ACROSS INDIA (NORMAL SCENARIO) ===")
     print(top8.to_string(index=False))

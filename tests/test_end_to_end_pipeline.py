@@ -28,8 +28,10 @@ def test_all_india_raw_parquet_tables_and_quality() -> None:
     assert (wl["depth_mbgl"] > 0).all() and (wl["depth_mbgl"] <= 250).all()
     assert not wl.duplicated(subset=["block_id", "obs_date"]).any()
 
-    assert len(rain) > 500000
+    assert len(rain) > 900000
     assert (rain["rainfall_mm"] >= 0).all()
+    assert "soil_moisture_prof" in rain.columns
+    assert "temp_max_c" in rain.columns
 
 
 def test_anti_leakage_features_and_pan_india_ml_artifacts() -> None:
@@ -38,6 +40,7 @@ def test_anti_leakage_features_and_pan_india_ml_artifacts() -> None:
     assert audit["duplicate_keys"] == 0
     assert 4 <= audit["min_forward_horizon_months"] <= audit["max_forward_horizon_months"] <= 8
 
+    assert (ARTIFACTS / "model_hgb_p50.joblib").is_file()
     metrics = json.loads((ARTIFACTS / "metrics.json").read_text(encoding="utf-8"))
     assert metrics["split"]["max_train_target_date"] < metrics["split"]["min_test_target_date"]
     assert metrics["holdout_evaluation"]["beats_baseline"] is True
@@ -84,6 +87,9 @@ def test_pan_india_scenarios_and_lambda_routes(monkeypatch: pytest.MonkeyPatch) 
         )
         assert f_norm["predicted_depth_mbgl"] <= f_dry["predicted_depth_mbgl"]
         assert f_norm["normal_monsoon_mm"] > 0
+        assert {"en", "hi", "mr", "pa", "ta"}.issubset(f_norm["advice"].keys())
+        assert f_norm["resilience_grade"] in {"A", "B", "C", "D", "F"}
+        assert len(f_norm["top_drivers"]) >= 3
 
     # 4. GPS Nearest Block Locator (New Delhi / NCR coordinates)
     near_res = handler({"rawPath": "/blocks/nearest", "queryStringParameters": {"lat": "28.6139", "lon": "77.2090"}})
