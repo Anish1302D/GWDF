@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { Gauge, CloudRainWind } from "lucide-react";
+import { formatMessage } from "../i18n";
 
 const STRUCTURES = [
   { id: "farm_pond", label: "Farm Pond / Khet Talab (35% capture)", coeff: 0.35 },
@@ -8,7 +9,7 @@ const STRUCTURES = [
   { id: "rooftop", label: "Rooftop Rainwater Harvesting (80% capture)", coeff: 0.8 },
 ];
 
-export default function WellAndRechargeSimulator({ forecast }) {
+export default function WellAndRechargeSimulator({ forecast, t = {} }) {
   const [subTab, setSubTab] = useState("well"); // "well" | "recharge"
   const [wellDepthInput, setWellDepthInput] = useState(50);
   const [wellUnit, setWellUnit] = useState("ft"); // "ft" | "m"
@@ -16,6 +17,8 @@ export default function WellAndRechargeSimulator({ forecast }) {
   const [areaInput, setAreaInput] = useState(2.0);
   const [areaUnit, setAreaUnit] = useState("acres"); // "acres" | "sqm"
   const [structureId, setStructureId] = useState("farm_pond");
+
+  const simT = t.simulator || {};
 
   const wellEval = useMemo(() => {
     if (!forecast || forecast.predicted_depth_mbgl == null) return null;
@@ -27,20 +30,43 @@ export default function WellAndRechargeSimulator({ forecast }) {
     const bufferP90 = wellMeters - p90;
 
     let severity = "safe";
-    let headline = "Healthy Water Column Buffer";
-    let detail = `Your well (${wellMeters.toFixed(1)} m) reaches ${bufferP90.toFixed(1)} m deeper than even the P90 dry-risk bound (${p90.toFixed(1)} m).`;
+    let headline = simT.safeHeadline || "Healthy Water Column Buffer";
+    let detail = formatMessage(
+      simT.safeDetail ||
+        "Your well ({wellMeters} m) reaches {bufferP90} m deeper than even the P90 dry-risk bound ({p90} m).",
+      {
+        wellMeters: wellMeters.toFixed(1),
+        bufferP90: bufferP90.toFixed(1),
+        p90: p90.toFixed(1),
+      }
+    );
 
     if (bufferP50 <= 0.5) {
       severity = "critical";
-      headline = "High Dry-Out Risk Next Season!";
-      detail = `Predicted water table (${p50.toFixed(1)} m) is at or deeper than your well bottom (${wellMeters.toFixed(1)} m). Prioritize recharge and avoid summer pumping.`;
+      headline = simT.criticalHeadline || "High Dry-Out Risk Next Season!";
+      detail = formatMessage(
+        simT.criticalDetail ||
+          "Predicted water table ({p50} m) is at or deeper than your well bottom ({wellMeters} m). Prioritize recharge and avoid summer pumping.",
+        {
+          p50: p50.toFixed(1),
+          wellMeters: wellMeters.toFixed(1),
+        }
+      );
     } else if (bufferP90 <= 1.0) {
       severity = "watch";
-      headline = "Thin Safety Margin Under Dry Scenario";
-      detail = `Safe at median forecast (${p50.toFixed(1)} m), but worst-case P90 (${p90.toFixed(1)} m) comes within ${Math.max(0, bufferP90).toFixed(1)} m of your pump intake.`;
+      headline = simT.watchHeadline || "Thin Safety Margin Under Dry Scenario";
+      detail = formatMessage(
+        simT.watchDetail ||
+          "Safe at median forecast ({p50} m), but worst-case P90 ({p90} m) comes within {bufferP90} m of your pump intake.",
+        {
+          p50: p50.toFixed(1),
+          p90: p90.toFixed(1),
+          bufferP90: Math.max(0, bufferP90).toFixed(1),
+        }
+      );
     }
     return { wellMeters, bufferP50, bufferP90, severity, headline, detail };
-  }, [forecast, wellDepthInput, wellUnit]);
+  }, [forecast, wellDepthInput, wellUnit, simT]);
 
   const rechargeEval = useMemo(() => {
     if (!forecast) return null;
@@ -69,7 +95,7 @@ export default function WellAndRechargeSimulator({ forecast }) {
           onClick={() => setSubTab("well")}
         >
           <Gauge size={15} />
-          <span>My Borewell / Well Dry-Out Check</span>
+          <span>{simT.wellTab || "My Borewell / Well Dry-Out Check"}</span>
         </button>
         <button
           type="button"
@@ -77,7 +103,7 @@ export default function WellAndRechargeSimulator({ forecast }) {
           onClick={() => setSubTab("recharge")}
         >
           <CloudRainWind size={15} />
-          <span>Rainwater Recharge Calculator</span>
+          <span>{simT.rechargeTab || "Rainwater Recharge Calculator"}</span>
         </button>
       </div>
 
@@ -85,7 +111,9 @@ export default function WellAndRechargeSimulator({ forecast }) {
         <div className="sim-body">
           <div className="sim-inputs-row">
             <div className="selector-field">
-              <label htmlFor="well-depth-input">Your Dug-Well / Borewell Depth</label>
+              <label htmlFor="well-depth-input">
+                {simT.wellDepthLabel || "Your Dug-Well / Borewell Depth"}
+              </label>
               <input
                 id="well-depth-input"
                 type="number"
@@ -96,7 +124,7 @@ export default function WellAndRechargeSimulator({ forecast }) {
               />
             </div>
             <div className="selector-field">
-              <label htmlFor="well-unit-select">Unit</label>
+              <label htmlFor="well-unit-select">{simT.unitLabel || "Unit"}</label>
               <select
                 id="well-unit-select"
                 value={wellUnit}
@@ -108,8 +136,8 @@ export default function WellAndRechargeSimulator({ forecast }) {
                   setWellUnit(next);
                 }}
               >
-                <option value="ft">Feet (ft)</option>
-                <option value="m">Metres (m)</option>
+                <option value="ft">{simT.feetUnit || "Feet (ft)"}</option>
+                <option value="m">{simT.metresUnit || "Metres (m)"}</option>
               </select>
             </div>
           </div>
@@ -118,9 +146,23 @@ export default function WellAndRechargeSimulator({ forecast }) {
             <strong>{wellEval.headline}</strong>
             <p>{wellEval.detail}</p>
             <div className="sim-kpis">
-              <span>Well Bottom: <strong>{wellEval.wellMeters.toFixed(1)} m</strong></span>
-              <span>Buffer vs Median: <strong>{wellEval.bufferP50 >= 0 ? "+" : ""}{wellEval.bufferP50.toFixed(1)} m</strong></span>
-              <span>Buffer vs P90 Stress: <strong>{wellEval.bufferP90 >= 0 ? "+" : ""}{wellEval.bufferP90.toFixed(1)} m</strong></span>
+              <span>
+                {simT.wellBottom || "Well Bottom"}: <strong>{wellEval.wellMeters.toFixed(1)} m</strong>
+              </span>
+              <span>
+                {simT.bufferMedian || "Buffer vs Median"}:{" "}
+                <strong>
+                  {wellEval.bufferP50 >= 0 ? "+" : ""}
+                  {wellEval.bufferP50.toFixed(1)} m
+                </strong>
+              </span>
+              <span>
+                {simT.bufferP90 || "Buffer vs P90 Stress"}:{" "}
+                <strong>
+                  {wellEval.bufferP90 >= 0 ? "+" : ""}
+                  {wellEval.bufferP90.toFixed(1)} m
+                </strong>
+              </span>
             </div>
           </div>
         </div>
@@ -130,7 +172,9 @@ export default function WellAndRechargeSimulator({ forecast }) {
         <div className="sim-body">
           <div className="sim-inputs-grid-3">
             <div className="selector-field">
-              <label htmlFor="catchment-area">Catchment / Land Area</label>
+              <label htmlFor="catchment-area">
+                {simT.catchmentLabel || "Catchment / Land Area"}
+              </label>
               <input
                 id="catchment-area"
                 type="number"
@@ -141,18 +185,20 @@ export default function WellAndRechargeSimulator({ forecast }) {
               />
             </div>
             <div className="selector-field">
-              <label htmlFor="catchment-unit">Unit</label>
+              <label htmlFor="catchment-unit">{simT.unitLabel || "Unit"}</label>
               <select
                 id="catchment-unit"
                 value={areaUnit}
                 onChange={(e) => setAreaUnit(e.target.value)}
               >
-                <option value="acres">Acres (Farm Land)</option>
-                <option value="sqm">Sq. Metres (Roof / Plot)</option>
+                <option value="acres">{simT.acresUnit || "Acres (Farm Land)"}</option>
+                <option value="sqm">{simT.sqmUnit || "Sq. Metres (Roof / Plot)"}</option>
               </select>
             </div>
             <div className="selector-field">
-              <label htmlFor="structure-select">Recharge Structure</label>
+              <label htmlFor="structure-select">
+                {simT.structureLabel || "Recharge Structure"}
+              </label>
               <select
                 id="structure-select"
                 value={structureId}
@@ -160,7 +206,7 @@ export default function WellAndRechargeSimulator({ forecast }) {
               >
                 {STRUCTURES.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.label}
+                    {simT.structures?.[s.id] || s.label}
                   </option>
                 ))}
               </select>
@@ -169,16 +215,37 @@ export default function WellAndRechargeSimulator({ forecast }) {
 
           <div className="sim-result-banner sim-safe">
             <strong>
-              Harvestable Potential: {Math.round(rechargeEval.cubicMeters).toLocaleString()} m³ (
-              {(rechargeEval.capturedLitres / 100000).toFixed(2)} Lakh Litres)
+              {formatMessage(
+                simT.harvestablePotential ||
+                  "Harvestable Potential: {cubicMeters} m³ ({lakhLitres} Lakh Litres)",
+                {
+                  cubicMeters: Math.round(rechargeEval.cubicMeters).toLocaleString(),
+                  lakhLitres: (rechargeEval.capturedLitres / 100000).toFixed(2),
+                }
+              )}
             </strong>
             <p>
-              Based on {Math.round(rechargeEval.rainMm)} mm expected monsoon rainfall under the active{" "}
-              {forecast.rainfall_pct_of_normal}% scenario.
+              {formatMessage(
+                simT.harvestableBasis ||
+                  "Based on {rainMm} mm expected monsoon rainfall under the active {pct}% scenario.",
+                {
+                  rainMm: Math.round(rechargeEval.rainMm),
+                  pct: forecast.rainfall_pct_of_normal,
+                }
+              )}
             </p>
             <div className="sim-kpis">
-              <span>Equivalent 10,000L Tankers: <strong>{rechargeEval.tankers10k.toLocaleString()}</strong></span>
-              <span>Protective Drip Irrigations (1-acre eq.): <strong>{rechargeEval.protectiveIrrigationsAcres.toFixed(1)} cycles</strong></span>
+              <span>
+                {simT.tankersEq || "Equivalent 10,000L Tankers"}:{" "}
+                <strong>{rechargeEval.tankers10k.toLocaleString()}</strong>
+              </span>
+              <span>
+                {simT.dripCycles || "Protective Drip Irrigations (1-acre eq.)"}:{" "}
+                <strong>
+                  {rechargeEval.protectiveIrrigationsAcres.toFixed(1)}{" "}
+                  {simT.cyclesUnit || "cycles"}
+                </strong>
+              </span>
             </div>
           </div>
         </div>
