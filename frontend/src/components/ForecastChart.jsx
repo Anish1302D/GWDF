@@ -14,10 +14,13 @@ import {
 } from "recharts";
 
 export default function ForecastChart({ history, forecast, t }) {
+  const preShort = t.chart?.preSeasonShort || "Pre";
+  const postShort = t.chart?.postSeasonShort || "Post";
+
   const depthSeries = useMemo(() => {
     const levels = history?.water_levels || [];
     const pts = levels.map((item) => ({
-      label: `${item.obs_date.slice(0, 4)} ${item.season === "pre-monsoon" ? "Pre" : "Post"}`,
+      label: `${item.obs_date.slice(0, 4)} ${item.season === "pre-monsoon" ? preShort : postShort}`,
       historicalDepth: item.depth_mbgl,
       forecastDepth: null,
       bandRange: null,
@@ -30,8 +33,8 @@ export default function ForecastChart({ history, forecast, t }) {
         last.forecastDepth = last.historicalDepth;
       }
       const fLabel = forecast.forecast_season
-        .replace("-pre-monsoon", " Pre*")
-        .replace("-post-monsoon", " Post*");
+        .replace("-pre-monsoon", ` ${preShort}*`)
+        .replace("-post-monsoon", ` ${postShort}*`);
       pts.push({
         label: fLabel,
         historicalDepth: null,
@@ -42,7 +45,7 @@ export default function ForecastChart({ history, forecast, t }) {
       });
     }
     return pts;
-  }, [history, forecast]);
+  }, [history, forecast, preShort, postShort]);
 
   const rainSeries = useMemo(() => {
     return (history?.rainfall_seasonal || []).slice(-8).map((r) => ({
@@ -128,8 +131,8 @@ export default function ForecastChart({ history, forecast, t }) {
                 <YAxis tick={{ fontSize: 11 }} width={46} />
                 <Tooltip formatter={(val) => `${val} mm`} />
                 <Legend wrapperStyle={{ fontSize: 12 }} />
-                <Bar dataKey="actual" name="Observed Monsoon (mm)" fill="#0EA5E9" radius={[3, 3, 0, 0]} />
-                <Bar dataKey="normal" name="12-Yr Normal (mm)" fill="#CBD5E1" radius={[3, 3, 0, 0]} />
+                <Bar dataKey="actual" name={t.chart?.observedMonsoon || "Observed Monsoon (mm)"} fill="#0EA5E9" radius={[3, 3, 0, 0]} />
+                <Bar dataKey="normal" name={t.chart?.normalMonsoon || "12-Yr Normal (mm)"} fill="#CBD5E1" radius={[3, 3, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>

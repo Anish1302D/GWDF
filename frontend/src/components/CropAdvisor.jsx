@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { Wheat, CheckCircle2, AlertTriangle, XCircle } from "lucide-react";
+import { formatMessage } from "../i18n";
 
 const CROPS = [
   { id: "bajra", name: "Bajra (Pearl Millet)", season: "Kharif", waterMm: 300, dripSavePct: 30 },
@@ -16,8 +17,12 @@ const CROPS = [
   { id: "sugarcane", name: "Sugarcane", season: "Annual", waterMm: 1850, dripSavePct: 50 },
 ];
 
-export default function CropAdvisor({ forecast }) {
+export default function CropAdvisor({ forecast, t = {} }) {
   const [onlyRecommended, setOnlyRecommended] = useState(false);
+  const ct = t.crops || {};
+  const notesT = ct.notes || {};
+  const namesT = ct.names || {};
+  const seasonsT = ct.seasons || {};
 
   const evaluated = useMemo(() => {
     if (!forecast || forecast.risk_class === "Insufficient Data") return [];
@@ -27,38 +32,64 @@ export default function CropAdvisor({ forecast }) {
     const effectiveMonsoonMm = (forecast.normal_monsoon_mm || 750) * rainPct;
 
     return CROPS.map((c) => {
+      const localName = namesT[c.id] || c.name;
+      const localSeason = seasonsT[c.season] || c.season;
       let status = "recommended"; // "recommended" | "drip" | "avoid"
-      let note = `Fits seasonal water budget (~${c.waterMm} mm).`;
+      let note = formatMessage(
+        notesT.fitsBudget || "Fits seasonal water budget (~{waterMm} mm).",
+        { waterMm: c.waterMm }
+      );
 
       if (rc === "Critical" || upper >= 20) {
         if (c.waterMm >= 700) {
           status = "avoid";
-          note = `High aquifer depletion risk (${upper.toFixed(1)} m P90) — avoid water-intensive ${c.name}.`;
+          note = formatMessage(
+            notesT.criticalAvoid ||
+              "High aquifer depletion risk ({upper} m P90) — avoid water-intensive {crop}.",
+            { upper: upper.toFixed(1), crop: localName }
+          );
         } else if (c.waterMm >= 460) {
           status = "drip";
-          note = `Cultivate only with drip/sprinkler (~${c.dripSavePct}% water saved).`;
+          note = formatMessage(
+            notesT.criticalDrip || "Cultivate only with drip/sprinkler (~{pct}% water saved).",
+            { pct: c.dripSavePct }
+          );
         } else {
           status = "recommended";
-          note = `Low-water drought-hardy crop (~${c.waterMm} mm) well suited for stressed blocks.`;
+          note = formatMessage(
+            notesT.criticalRecommended ||
+              "Low-water drought-hardy crop (~{waterMm} mm) well suited for stressed blocks.",
+            { waterMm: c.waterMm }
+          );
         }
       } else if (rc === "Watch" || effectiveMonsoonMm < 580) {
         if (c.waterMm >= 1150) {
           status = "avoid";
-          note = `Exceeds safe recharge budget (${Math.round(effectiveMonsoonMm)} mm scenario rain).`;
+          note = formatMessage(
+            notesT.watchAvoid || "Exceeds safe recharge budget ({rain} mm scenario rain).",
+            { rain: Math.round(effectiveMonsoonMm) }
+          );
         } else if (c.waterMm >= 520) {
           status = "drip";
-          note = `Use micro-irrigation (${c.dripSavePct}% water saving) to protect water table.`;
+          note = formatMessage(
+            notesT.watchDrip || "Use micro-irrigation ({pct}% water saving) to protect water table.",
+            { pct: c.dripSavePct }
+          );
         }
       } else {
         if (c.waterMm >= 1500 && effectiveMonsoonMm < 950) {
           status = "drip";
-          note = `Pair with subsurface/drip irrigation (${c.dripSavePct}% saving) to prevent drawdown.`;
+          note = formatMessage(
+            notesT.safeDrip ||
+              "Pair with subsurface/drip irrigation ({pct}% saving) to prevent drawdown.",
+            { pct: c.dripSavePct }
+          );
         }
       }
 
-      return { ...c, status, note };
+      return { ...c, localName, localSeason, status, note };
     });
-  }, [forecast]);
+  }, [forecast, namesT, seasonsT, notesT]);
 
   if (!evaluated.length) return null;
 
@@ -66,17 +97,26 @@ export default function CropAdvisor({ forecast }) {
     ? evaluated.filter((c) => c.status !== "avoid")
     : evaluated;
 
+  const scenarioRain = Math.round(
+    ((forecast.normal_monsoon_mm || 750) * (forecast.rainfall_pct_of_normal || 100)) / 100
+  );
+
   return (
     <div className="card crop-advisor-card">
       <div className="section-head-split">
         <div className="scenario-title-row">
           <Wheat size={19} className="accent-icon" aria-hidden="true" />
           <div>
-            <h3>Smart Crop Water-Budget &amp; Sowing Matrix</h3>
+            <h3>{ct.title || "Smart Crop Water-Budget & Sowing Matrix"}</h3>
             <p className="muted-text">
-              Matched to predicted depth ({forecast.predicted_depth_mbgl?.toFixed(1)} m) &amp;{" "}
-              {Math.round(((forecast.normal_monsoon_mm || 750) * (forecast.rainfall_pct_of_normal || 100)) / 100)}{" "}
-              mm scenario monsoon rain
+              {formatMessage(
+                ct.subtitle ||
+                  "Matched to predicted depth ({depth} m) & {rain} mm scenario monsoon rain",
+                {
+                  depth: forecast.predicted_depth_mbgl?.toFixed(1) ?? "—",
+                  rain: scenarioRain,
+                }
+              )}
             </p>
           </div>
         </div>
@@ -86,7 +126,7 @@ export default function CropAdvisor({ forecast }) {
             checked={onlyRecommended}
             onChange={(e) => setOnlyRecommended(e.target.checked)}
           />
-          <span>Hide high-risk crops</span>
+          <span>{ct.hideHighRisk || "Hide high-risk crops"}</span>
         </label>
       </div>
 
@@ -94,25 +134,25 @@ export default function CropAdvisor({ forecast }) {
         {visible.map((c) => (
           <div key={c.id} className={`crop-tile crop-${c.status}`}>
             <div className="crop-tile-top">
-              <strong>{c.name}</strong>
+              <strong>{c.localName}</strong>
               {c.status === "recommended" && (
                 <span className="crop-pill pill-ok">
-                  <CheckCircle2 size={13} /> Recommended
+                  <CheckCircle2 size={13} /> {ct.statusRecommended || "Recommended"}
                 </span>
               )}
               {c.status === "drip" && (
                 <span className="crop-pill pill-warn">
-                  <AlertTriangle size={13} /> Drip Only
+                  <AlertTriangle size={13} /> {ct.statusDrip || "Drip Only"}
                 </span>
               )}
               {c.status === "avoid" && (
                 <span className="crop-pill pill-bad">
-                  <XCircle size={13} /> Avoid
+                  <XCircle size={13} /> {ct.statusAvoid || "Avoid"}
                 </span>
               )}
             </div>
             <div className="crop-meta">
-              {c.season} · Water need: <strong>{c.waterMm} mm</strong>
+              {c.localSeason} · {ct.waterNeed || "Water need"}: <strong>{c.waterMm} mm</strong>
             </div>
             <p className="crop-note">{c.note}</p>
           </div>

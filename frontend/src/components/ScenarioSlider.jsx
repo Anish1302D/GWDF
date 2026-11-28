@@ -56,7 +56,10 @@ export default function ScenarioSlider({
             />
             <Flame size={15} className="heat-icon" />
             <span>
-              <strong>Compound Extreme Heatwave (+1.5°C) &amp; +15% Pumping Stress</strong>
+              <strong>
+                {t.scenario?.heatStressToggle ||
+                  "Compound Extreme Heatwave (+1.5°C) & +15% Pumping Stress"}
+              </strong>
             </span>
           </label>
         </div>

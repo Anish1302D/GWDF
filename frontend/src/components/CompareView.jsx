@@ -11,6 +11,7 @@ import {
 } from "recharts";
 import { Scale } from "lucide-react";
 import { fetchBlocks, fetchForecast, fetchHistory } from "../api/wellcastApi";
+import { formatMessage } from "../i18n";
 import RiskBadge from "./RiskBadge";
 
 const LINE_COLORS = ["#0284C7", "#DC2626", "#16A34A"];
@@ -73,27 +74,31 @@ export default function CompareView({ statesList, scenario, t }) {
     };
   }, [slots, scenario]);
 
+  const ct = t.compare || {};
+  const preShort = t.chart?.preSeasonShort || "Pre";
+  const postShort = t.chart?.postSeasonShort || "Post";
+
   const mergedChartData = useMemo(() => {
     const byDate = new Map();
     slotDetails.forEach((item, idx) => {
       if (!item?.history?.water_levels) return;
       for (const w of item.history.water_levels) {
-        const key = `${w.obs_date.slice(0, 4)} ${w.season === "pre-monsoon" ? "Pre" : "Post"}`;
+        const key = `${w.obs_date.slice(0, 4)} ${w.season === "pre-monsoon" ? preShort : postShort}`;
         const row = byDate.get(key) || { period: key, sortKey: w.obs_date };
         row[`b${idx}`] = w.depth_mbgl;
         byDate.set(key, row);
       }
       if (item.forecast?.predicted_depth_mbgl != null) {
         const fKey = `${item.forecast.forecast_season
-          .replace("-pre-monsoon", " Pre*")
-          .replace("-post-monsoon", " Post*")}`;
+          .replace("-pre-monsoon", ` ${preShort}*`)
+          .replace("-post-monsoon", ` ${postShort}*`)}`;
         const fRow = byDate.get(fKey) || { period: fKey, sortKey: "9999-99-99" };
         fRow[`b${idx}`] = item.forecast.predicted_depth_mbgl;
         byDate.set(fKey, fRow);
       }
     });
     return Array.from(byDate.values()).sort((a, b) => a.sortKey.localeCompare(b.sortKey));
-  }, [slotDetails]);
+  }, [slotDetails, preShort, postShort]);
 
   return (
     <section className="compare-section">
@@ -101,9 +106,10 @@ export default function CompareView({ statesList, scenario, t }) {
         <div className="scenario-title-row">
           <Scale size={20} className="accent-icon" />
           <div>
-            <h2>Cross-India Aquifer Comparison Studio</h2>
+            <h2>{ct.title || "Cross-India Aquifer Comparison Studio"}</h2>
             <p className="muted-text">
-              Compare historical trajectories, predicted depths, and drought sensitivity across up to 3 blocks in any Indian states
+              {ct.subtitle ||
+                "Compare historical trajectories, predicted depths, and drought sensitivity across up to 3 blocks in any Indian states"}
             </p>
           </div>
         </div>
@@ -117,7 +123,9 @@ export default function CompareView({ statesList, scenario, t }) {
             <div key={idx} className="card compare-slot-card" style={{ borderTop: `4px solid ${LINE_COLORS[idx]}` }}>
               <div className="compare-selectors">
                 <div className="selector-field">
-                  <label>State / UT #{idx + 1}</label>
+                  <label>
+                    {formatMessage(ct.stateSlot || "State / UT #{num}", { num: idx + 1 })}
+                  </label>
                   <select
                     value={slot.stateCode}
                     onChange={(e) => {
@@ -136,7 +144,7 @@ export default function CompareView({ statesList, scenario, t }) {
                 </div>
 
                 <div className="selector-field">
-                  <label>Block / Sub-District</label>
+                  <label>{ct.blockLabel || "Block / Sub-District"}</label>
                   <select
                     value={slot.blockId}
                     onChange={(e) => {
@@ -171,35 +179,35 @@ export default function CompareView({ statesList, scenario, t }) {
                     />
                   </div>
                   <div className="compare-kv">
-                    <span>Forecast Depth:</span>
+                    <span>{ct.forecastDepth || "Forecast Depth"}:</span>
                     <strong>
-                      {detail.predicted_depth_mbgl != null ? `${detail.predicted_depth_mbgl.toFixed(2)} m` : "N/A"}
+                      {detail.predicted_depth_mbgl != null ? `${detail.predicted_depth_mbgl.toFixed(2)} m` : ct.na || "N/A"}
                     </strong>
                   </div>
                   <div className="compare-kv">
-                    <span>80% Range (P10–P90):</span>
+                    <span>{ct.range || "80% Range (P10–P90)"}:</span>
                     <strong>
                       {detail.lower_bound != null
                         ? `${detail.lower_bound.toFixed(1)} – ${detail.upper_bound.toFixed(1)} m`
-                        : "N/A"}
+                        : ct.na || "N/A"}
                     </strong>
                   </div>
                   <div className="compare-kv">
-                    <span>Current Observed:</span>
+                    <span>{ct.currentObserved || "Current Observed"}:</span>
                     <strong>
-                      {detail.current_depth_mbgl != null ? `${detail.current_depth_mbgl.toFixed(2)} m` : "N/A"}
+                      {detail.current_depth_mbgl != null ? `${detail.current_depth_mbgl.toFixed(2)} m` : ct.na || "N/A"}
                     </strong>
                   </div>
                   <div className="compare-kv">
-                    <span>5-Yr Depletion Trend:</span>
+                    <span>{ct.trend5Yr || "5-Yr Depletion Trend"}:</span>
                     <strong>
                       {detail.depth_trend_5yr != null
                         ? `${detail.depth_trend_5yr > 0 ? "+" : ""}${detail.depth_trend_5yr.toFixed(2)} m/yr`
-                        : "N/A"}
+                        : ct.na || "N/A"}
                     </strong>
                   </div>
                   <div className="compare-kv">
-                    <span>Normal Monsoon Rain:</span>
+                    <span>{ct.normalRain || "Normal Monsoon Rain"}:</span>
                     <strong>{Math.round(detail.normal_monsoon_mm || 0)} mm</strong>
                   </div>
                 </div>
@@ -211,7 +219,9 @@ export default function CompareView({ statesList, scenario, t }) {
 
       {mergedChartData.length > 0 && (
         <div className="card">
-          <h3>Multi-Region Groundwater Depth Trajectory (m bgl — Inverted Depth Axis)</h3>
+          <h3>
+            {ct.chartTitle || "Multi-Region Groundwater Depth Trajectory (m bgl — Inverted Depth Axis)"}
+          </h3>
           <ResponsiveContainer width="100%" height={320}>
             <LineChart data={mergedChartData} margin={{ top: 12, right: 20, left: 6, bottom: 8 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />

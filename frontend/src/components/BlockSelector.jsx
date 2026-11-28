@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { Search, LocateFixed, Printer } from "lucide-react";
+import { formatMessage } from "../i18n";
 
 export default function BlockSelector({
   statesList,
@@ -37,16 +38,21 @@ export default function BlockSelector({
   return (
       <div className="selector-bar selector-bar-india card no-print">
         <div className="selector-field">
-          <label htmlFor="state-select">State / Union Territory</label>
+          <label htmlFor="state-select">{t.selector?.stateLabel || "State / Union Territory"}</label>
           <select
             id="state-select"
             value={selectedStateCode}
             onChange={(e) => onSelectState(e.target.value)}
           >
-            <option value="ALL">🇮🇳 All India (National Map)</option>
+            <option value="ALL">{t.selector?.allIndia || "🇮🇳 All India (National Map)"}</option>
             {statesList.map((st) => (
               <option key={st.state_code} value={st.state_code}>
-                {st.state} ({st.forecasted_blocks}/{st.total_blocks} blocks)
+                {st.state} (
+                {formatMessage(t.selector?.blocksCount || "{forecasted}/{total} blocks", {
+                  forecasted: st.forecasted_blocks,
+                  total: st.total_blocks,
+                })}
+                )
               </option>
             ))}
           </select>
@@ -93,7 +99,7 @@ export default function BlockSelector({
         </div>
 
         <div className="selector-field selector-search">
-        <label htmlFor="block-quick-search">Filter &amp; Actions</label>
+        <label htmlFor="block-quick-search">{t.selector?.filterAndActions || "Filter & Actions"}</label>
         <div className="selector-actions-inline">
           <div className="search-input-wrap">
             <Search size={15} aria-hidden="true" />
@@ -126,20 +132,20 @@ export default function BlockSelector({
             className="btn-action-compact"
             onClick={onLocateMe}
             disabled={locating}
-            title="Detect nearest Indian block via GPS"
+            title={t.selector?.nearMeTitle || "Detect nearest Indian block via GPS"}
           >
             <LocateFixed size={15} />
-            <span>{locating ? "Locating…" : "Near Me"}</span>
+            <span>{locating ? t.selector?.locating || "Locating…" : t.selector?.nearMe || "Near Me"}</span>
           </button>
 
           <button
             type="button"
             className="btn-action-compact"
             onClick={() => window.print()}
-            title="Print or save 1-page block advisory PDF"
+            title={t.selector?.advisoryPdfTitle || "Print or save 1-page block advisory PDF"}
           >
             <Printer size={15} />
-            <span>Advisory PDF</span>
+            <span>{t.selector?.advisoryPdf || "Advisory PDF"}</span>
           </button>
         </div>
       </div>

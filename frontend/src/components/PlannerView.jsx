@@ -120,7 +120,10 @@ export default function PlannerView({
           <div className="card">
             <div className="scenario-title-row" style={{ marginBottom: "0.75rem" }}>
               <Globe2 size={18} className="accent-icon" />
-              <h3>State-by-State Groundwater Stress Leaderboard (Click a State to Drill In)</h3>
+              <h3>
+                {t.planner.leaderboardTitle ||
+                  "State-by-State Groundwater Stress Leaderboard (Click a State to Drill In)"}
+              </h3>
             </div>
             <div className="state-chips-grid">
               {statesSummary
@@ -138,12 +141,16 @@ export default function PlannerView({
                   >
                     <div className="state-chip-head">
                       <strong>{st.state}</strong>
-                      <RiskBadge riskClass={st.risk_class} size="sm" />
+                      <RiskBadge
+                        riskClass={st.risk_class}
+                        label={t.riskClasses[st.risk_class] || st.risk_class}
+                        size="sm"
+                      />
                     </div>
                     <div className="state-chip-stats">
-                      <span>Crit: <strong>{st.critical}</strong></span>
-                      <span>Watch: <strong>{st.watch}</strong></span>
-                      <span>Mean: <strong>{st.mean_predicted_depth_mbgl ?? "—"} m</strong></span>
+                      <span>{t.planner.chipCrit || "Crit"}: <strong>{st.critical}</strong></span>
+                      <span>{t.planner.chipWatch || "Watch"}: <strong>{st.watch}</strong></span>
+                      <span>{t.planner.chipMean || "Mean"}: <strong>{st.mean_predicted_depth_mbgl ?? "—"} m</strong></span>
                     </div>
                   </button>
                 ))}
@@ -153,7 +160,7 @@ export default function PlannerView({
 
         <div className="planner-filters planner-filters-4 card">
           <div className="selector-field">
-            <label htmlFor="planner-state">State / Scope</label>
+            <label htmlFor="planner-state">{t.planner.stateScopeLabel || "State / Scope"}</label>
             <select
               id="planner-state"
               value={plannerStateCode}
@@ -162,7 +169,9 @@ export default function PlannerView({
                 onChangePlannerState(e.target.value);
               }}
             >
-              <option value="ALL">🇮🇳 All India (Top Hotspots)</option>
+              <option value="ALL">
+                {t.planner.allIndiaHotspots || "🇮🇳 All India (Top Hotspots)"}
+              </option>
               {(statesSummary || []).map((st) => (
                 <option key={st.state_code} value={st.state_code}>
                   {st.state}
@@ -172,7 +181,7 @@ export default function PlannerView({
           </div>
 
           <div className="selector-field">
-            <label htmlFor="planner-scenario">Scenario</label>
+            <label htmlFor="planner-scenario">{t.planner.scenarioLabel || "Scenario"}</label>
             <select
               id="planner-scenario"
               value={scenario}
@@ -219,7 +228,7 @@ export default function PlannerView({
             <thead>
               <tr>
                 <th>{t.planner.colRank}</th>
-                <th>State</th>
+                <th>{t.planner.colState || "State"}</th>
                 <th>{t.planner.colDistrict}</th>
                 <th>{t.planner.colBlock}</th>
                 <th>{t.planner.colCurrent}</th>

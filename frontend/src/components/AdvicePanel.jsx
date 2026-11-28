@@ -5,7 +5,10 @@ export default function AdvicePanel({ forecast, lang, t }) {
   if (!forecast) return null;
 
   const adviceText =
-    forecast.advice?.[lang] || forecast.advice?.en || "";
+    forecast.advice?.[lang] ||
+    t.advice?.messages?.[forecast.risk_class] ||
+    forecast.advice?.en ||
+    "";
 
   return (
     <div className="advice-card card">
@@ -14,7 +17,7 @@ export default function AdvicePanel({ forecast, lang, t }) {
         <h3>{t.advice.title}</h3>
       </div>
 
-      <p className="advice-body">{adviceText}</p>
+      <p className="advice-body" dir="auto">{adviceText}</p>
 
       <div className="advice-meta-row">
         <span className="meta-pill">

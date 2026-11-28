@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Droplets, Map as MapIcon, BarChart3, Scale, Info, RefreshCw } from "lucide-react";
+import { Droplets, Map as MapIcon, BarChart3, Scale, Info, RefreshCw, Globe, ChevronDown } from "lucide-react";
 import {
   clearApiCache,
   fetchBlocks,
@@ -12,7 +12,14 @@ import {
   fetchStateBlocksGeoJson,
   fetchStatesSummary,
 } from "./api/wellcastApi";
-import { getDictionary, LANGUAGES } from "./i18n";
+import {
+  formatMessage,
+  getDictionary,
+  getInitialLanguage,
+  getLanguageMeta,
+  LANGUAGES,
+  persistLanguage,
+} from "./i18n";
 import BlockSelector from "./components/BlockSelector";
 import MapView from "./components/MapView";
 import RiskBadge from "./components/RiskBadge";
@@ -37,7 +44,7 @@ function gradeFromScore(score) {
 }
 
 export default function App() {
-  const [lang, setLang] = useState("en");
+  const [lang, setLang] = useState(() => getInitialLanguage());
   const [activeTab, setActiveTab] = useState("farmer"); // "farmer" | "compare" | "planner"
   const [scenario, setScenario] = useState("normal");
   const [heatStress, setHeatStress] = useState(false);
@@ -60,10 +67,21 @@ export default function App() {
 
   const [loadingInit, setLoadingInit] = useState(true);
   const [locating, setLocating] = useState(false);
-  const [apiError, setApiError] = useState("");
+  const [apiError, setApiError] = useState(null);
   const [limitsOpen, setLimitsOpen] = useState(false);
 
   const t = useMemo(() => getDictionary(lang), [lang]);
+  const langMeta = useMemo(() => getLanguageMeta(lang), [lang]);
+
+  useEffect(() => {
+    persistLanguage(lang);
+    if (typeof document !== "undefined") {
+      document.documentElement.lang = lang;
+      if (t.pageTitle) {
+        document.title = t.pageTitle;
+      }
+    }
+  }, [lang, t.pageTitle]);
 
   const sortedStatesForDropdown = useMemo(() => {
     return [...statesSummary].sort((a, b) => a.state.localeCompare(b.state));
@@ -85,8 +103,8 @@ export default function App() {
     else if (newScore >= 36.0 && newClass === "Safe") newClass = "Watch";
 
     const extraDriver = {
-      label: "Simulated +1.5°C Heatwave & Pumping Surge",
-      value_text: "+0.45 m compound ET & borewell drawdown",
+      label: t.scenario?.heatStressDriverLabel || "Simulated +1.5°C Heatwave & Pumping Surge",
+      value_text: t.scenario?.heatStressDriverValue || "+0.45 m compound ET & borewell drawdown",
       direction: "stress",
       strength_pct: 88,
     };
@@ -102,11 +120,11 @@ export default function App() {
       peak_temp_max_c: forecast.peak_temp_max_c != null ? forecast.peak_temp_max_c + 1.5 : null,
       top_drivers: [extraDriver, ...(forecast.top_drivers || []).slice(0, 3)],
     };
-  }, [forecast, heatStress]);
+  }, [forecast, heatStress, t]);
 
   const loadInitialData = useCallback(async () => {
     setLoadingInit(true);
-    setApiError("");
+    setApiError(null);
     try {
       const [meta, stDoc, indiaGj, mhBlocks] = await Promise.all([
         fetchHealth(),
@@ -127,7 +145,7 @@ export default function App() {
         setSelectedBlockId((prev) => prev || seed.block_id);
       }
     } catch (err) {
-      setApiError(err.message || "Failed to load WellCast Pan-India API");
+      setApiError(err.message ? { text: err.message } : { key: "apiLoadFailed" });
     } finally {
       setLoadingInit(false);
     }
@@ -167,7 +185,7 @@ export default function App() {
         }
       })
       .catch((err) => {
-        if (!cancelled) setApiError(err.message || "Failed to load state boundaries");
+        if (!cancelled) setApiError(err.message ? { text: err.message } : { key: "stateLoadFailed" });
       });
     return () => {
       cancelled = true;
@@ -182,7 +200,7 @@ export default function App() {
         if (!cancelled) setForecast(f);
       })
       .catch((err) => {
-        if (!cancelled) setApiError(err.message || "Error loading block forecast");
+        if (!cancelled) setApiError(err.message ? { text: err.message } : { key: "forecastLoadFailed" });
       });
     return () => {
       cancelled = true;
@@ -210,7 +228,7 @@ export default function App() {
         if (!cancelled) setRankingsDoc(doc);
       })
       .catch((err) => {
-        if (!cancelled) setApiError(err.message || "Error loading rankings");
+        if (!cancelled) setApiError(err.message ? { text: err.message } : { key: "rankingsLoadFailed" });
       });
     return () => {
       cancelled = true;
@@ -224,7 +242,7 @@ export default function App() {
 
   const handleLocateMe = useCallback(() => {
     if (!navigator.geolocation) {
-      setApiError("Geolocation is not supported by this browser.");
+      setApiError({ key: "geoUnsupported" });
       return;
     }
     setLocating(true);
@@ -238,14 +256,14 @@ export default function App() {
             setSelectedBlockId(res.block.block_id);
           }
         } catch (err) {
-          setApiError(err.message || "Could not locate nearest block");
+          setApiError(err.message ? { text: err.message } : { key: "locateFailed" });
         } finally {
           setLocating(false);
         }
       },
       () => {
         setLocating(false);
-        setApiError("Location permission denied — select your State and Block from the dropdowns.");
+        setApiError({ key: "geoDenied" });
       },
       { timeout: 8000 }
     );
@@ -271,7 +289,7 @@ export default function App() {
           </div>
         </div>
 
-        <nav className="topbar-controls" aria-label="Primary Controls">
+        <nav className="topbar-controls" aria-label={t.primaryControlsLabel}>
           <div className="view-tabs" role="tablist">
             <button
               type="button"
@@ -291,7 +309,7 @@ export default function App() {
               onClick={() => setActiveTab("compare")}
             >
               <Scale size={15} aria-hidden="true" />
-              <span>Compare Blocks</span>
+              <span>{t.compareView}</span>
             </button>
             <button
               type="button"
@@ -305,17 +323,22 @@ export default function App() {
             </button>
           </div>
 
-          <div className="lang-switcher" role="group" aria-label="Language selector">
-            {LANGUAGES.map((l) => (
-              <button
-                key={l.code}
-                type="button"
-                className={`lang-btn ${lang === l.code ? "active" : ""}`}
-                onClick={() => setLang(l.code)}
-              >
-                {l.label}
-              </button>
-            ))}
+          <div className="lang-select-wrap" title={langMeta.englishName}>
+            <Globe size={15} className="lang-select-icon" aria-hidden="true" />
+            <select
+              id="lang-select"
+              className="lang-select"
+              aria-label={t.languageSelectorLabel}
+              value={lang}
+              onChange={(e) => setLang(e.target.value)}
+            >
+              {LANGUAGES.map((l) => (
+                <option key={l.code} value={l.code} title={l.englishName}>
+                  {l.label}
+                </option>
+              ))}
+            </select>
+            <ChevronDown size={14} className="lang-select-chevron" aria-hidden="true" />
           </div>
 
           <button
@@ -334,7 +357,7 @@ export default function App() {
           <div className="error-banner card no-print" role="alert">
             <div>
               <strong>{t.errors.apiOfflineTitle}</strong>
-              <p>{apiError}</p>
+              <p>{apiError.key ? t.errors[apiError.key] : apiError.text}</p>
             </div>
             <button
               type="button"
@@ -351,7 +374,7 @@ export default function App() {
         )}
 
         {loadingInit ? (
-          <div className="loading-card card">Loading All-India groundwater forecasts &amp; state maps…</div>
+          <div className="loading-card card">{t.loadingInit}</div>
         ) : activeTab === "planner" ? (
           <PlannerView
             statesSummary={statesSummary}
@@ -405,8 +428,8 @@ export default function App() {
                   onToggleHeatStress={setHeatStress}
                   t={t}
                 />
-                <WellAndRechargeSimulator forecast={effectiveForecast} />
-                <WhatsAppBulletinCard forecast={effectiveForecast} lang={lang} />
+                <WellAndRechargeSimulator forecast={effectiveForecast} t={t} />
+                <WhatsAppBulletinCard forecast={effectiveForecast} lang={lang} t={t} />
               </div>
 
               <div className="farmer-right">
@@ -465,11 +488,11 @@ export default function App() {
                   </div>
                 )}
 
-                <AquiferScorecard forecast={effectiveForecast} />
+                <AquiferScorecard forecast={effectiveForecast} t={t} />
                 <AdvicePanel forecast={effectiveForecast} lang={lang} t={t} />
-                <ForecastExplainabilityCard forecast={effectiveForecast} />
+                <ForecastExplainabilityCard forecast={effectiveForecast} t={t} />
                 <ForecastChart history={history} forecast={effectiveForecast} t={t} />
-                <CropAdvisor forecast={effectiveForecast} />
+                <CropAdvisor forecast={effectiveForecast} t={t} />
               </div>
             </div>
           </>
@@ -478,9 +501,10 @@ export default function App() {
 
       <footer className="app-footer no-print">
         <span>
-          WellCast Pan-India v4 ({healthMeta?.states_indexed || 35} States &amp; UTs ·{" "}
-          {healthMeta?.blocks_indexed?.toLocaleString() || "5,795"} Sub-Districts) · CGWB, 10 State GW Depts &amp; NASA
-          Satellite Soil Moisture
+          {formatMessage(t.footerSummary, {
+            states: healthMeta?.states_indexed || 35,
+            blocks: (healthMeta?.blocks_indexed || 5795).toLocaleString(),
+          })}
         </span>
         <button type="button" className="footer-link-btn" onClick={() => setLimitsOpen(true)}>
           {t.dataAndLimits}
@@ -491,6 +515,7 @@ export default function App() {
         open={limitsOpen}
         onClose={() => setLimitsOpen(false)}
         healthMeta={healthMeta}
+        t={t}
       />
     </div>
   );
