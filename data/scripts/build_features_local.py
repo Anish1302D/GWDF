@@ -1,8 +1,4 @@
-"""Phase 2 v2 Local Feature Engineering & Anti-Leakage Audit using DuckDB over Parquet Lake.
-
-Mirrors `sql/02_features.sql` (Athena v2) to engineer strictly causal hydrological,
-seasonal-equilibrium, spatial district-context, and multi-year drought features.
-"""
+"""Phase 2 v4 Multi-Modal Hydrological, Satellite Soil-Moisture, Heatwave & Intra-Seasonal Feature Builder."""
 
 from __future__ import annotations
 
@@ -63,6 +59,18 @@ def main() -> None:
         ROUND(SUM(normal_rainfall_mm) OVER (
           PARTITION BY block_id ORDER BY month ROWS BETWEEN 23 PRECEDING AND CURRENT ROW
         ), 2) AS rain_24m_normal_mm,
+        ROUND(MAX(temp_max_c) OVER (
+          PARTITION BY block_id ORDER BY month ROWS BETWEEN 5 PRECEDING AND CURRENT ROW
+        ), 2) AS peak_temp_max_6m_c,
+        ROUND(AVG(humidity_pct) OVER (
+          PARTITION BY block_id ORDER BY month ROWS BETWEEN 5 PRECEDING AND CURRENT ROW
+        ), 2) AS humidity_6m_pct,
+        ROUND(AVG(soil_moisture_root) OVER (
+          PARTITION BY block_id ORDER BY month ROWS BETWEEN 2 PRECEDING AND CURRENT ROW
+        ), 4) AS soil_moisture_root_3m,
+        ROUND(AVG(soil_moisture_prof) OVER (
+          PARTITION BY block_id ORDER BY month ROWS BETWEEN 5 PRECEDING AND CURRENT ROW
+        ), 4) AS soil_moisture_prof_6m,
         COUNT(rainfall_mm) OVER (
           PARTITION BY block_id ORDER BY month ROWS BETWEEN 5 PRECEDING AND CURRENT ROW
         ) AS rain_6m_obs_count
@@ -71,15 +79,19 @@ def main() -> None:
     wl_enriched AS (
       SELECT
         w.block_id,
+        b.state_code,
         b.district,
         b.lat,
         b.lon,
+        COALESCE(b.elev_m, 250.0) AS elev_m,
         b.extraction_stage_code,
         CAST(w.obs_date AS DATE) AS obs_date,
         w.year,
         w.season,
         w.season_code,
         w.depth_mbgl,
+        w.jan_depth_mbgl,
+        w.aug_depth_mbgl,
         w.well_count,
         w.is_imputed,
         LAG(w.depth_mbgl, 1) OVER (PARTITION BY w.block_id ORDER BY w.obs_date) AS prev_depth_mbgl,
@@ -92,14 +104,18 @@ def main() -> None:
           PARTITION BY w.block_id, w.season_code ORDER BY w.obs_date
           ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
         ) AS block_curr_season_hist_mean,
-        AVG(w.depth_mbgl) OVER (
-          PARTITION BY w.block_id ORDER BY w.obs_date
-          ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
-        ) AS block_overall_hist_mean,
         STDDEV_SAMP(w.depth_mbgl) OVER (
           PARTITION BY w.block_id ORDER BY w.obs_date
           ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
         ) AS block_hist_std,
+        MIN(w.depth_mbgl) OVER (
+          PARTITION BY w.block_id ORDER BY w.obs_date
+          ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+        ) AS record_shallowest_mbgl,
+        MAX(w.depth_mbgl) OVER (
+          PARTITION BY w.block_id ORDER BY w.obs_date
+          ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+        ) AS record_deepest_mbgl,
         COUNT(*) OVER (
           PARTITION BY w.block_id ORDER BY w.obs_date
           ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
@@ -116,8 +132,8 @@ def main() -> None:
         LAG(e.block_curr_season_hist_mean, 1) OVER (
           PARTITION BY e.block_id ORDER BY e.obs_date
         ) AS block_target_season_hist_mean,
-        AVG(e.depth_mbgl) OVER (PARTITION BY e.district, e.obs_date) AS district_curr_depth_mean,
-        AVG(e.prev_depth_mbgl) OVER (PARTITION BY e.district, e.obs_date) AS district_prev_depth_mean
+        AVG(e.depth_mbgl) OVER (PARTITION BY e.state_code, e.district, e.obs_date) AS district_curr_depth_mean,
+        AVG(e.prev_depth_mbgl) OVER (PARTITION BY e.state_code, e.district, e.obs_date) AS district_prev_depth_mean
       FROM wl_enriched e
     )
     SELECT
@@ -128,17 +144,27 @@ def main() -> None:
       w.season_code,
       ROUND(w.lat, 4) AS lat,
       ROUND(w.lon, 4) AS lon,
+      ROUND(w.elev_m, 1) AS elev_m,
       w.depth_mbgl,
       w.prev_depth_mbgl,
       ROUND(w.depth_mbgl - w.prev_depth_mbgl, 3) AS prev_change_mbgl,
       w.same_season_last_year_depth,
       ROUND(w.depth_mbgl - w.same_season_last_year_depth, 3) AS yoy_change_mbgl,
       w.target_season_2yr_ago_depth,
+      ROUND(
+        CASE
+          WHEN w.season_code = 0 AND w.jan_depth_mbgl IS NOT NULL THEN w.depth_mbgl - w.jan_depth_mbgl
+          WHEN w.season_code = 1 AND w.aug_depth_mbgl IS NOT NULL THEN w.depth_mbgl - w.aug_depth_mbgl
+          ELSE 0.0
+        END,
+      3) AS intra_quarter_delta_mbgl,
       ROUND(w.block_curr_season_hist_mean, 3) AS block_curr_season_hist_mean,
       ROUND(w.block_target_season_hist_mean, 3) AS block_target_season_hist_mean,
       ROUND(w.prev_depth_mbgl - w.block_target_season_hist_mean, 3) AS prev_anomaly_vs_target_mean,
       ROUND(w.depth_mbgl - w.block_curr_season_hist_mean, 3) AS curr_anomaly_vs_season_mean,
       ROUND(COALESCE(w.block_hist_std, 1.0), 3) AS block_hist_std,
+      ROUND(w.record_shallowest_mbgl, 2) AS record_shallowest_mbgl,
+      ROUND(w.record_deepest_mbgl, 2) AS record_deepest_mbgl,
       ROUND(w.district_curr_depth_mean, 3) AS district_curr_depth_mean,
       ROUND(w.depth_mbgl - w.district_curr_depth_mean, 3) AS block_vs_district_depth_diff,
       ROUND(w.district_curr_depth_mean - w.district_prev_depth_mean, 3) AS district_seasonal_shift,
@@ -161,6 +187,11 @@ def main() -> None:
       ROUND(CASE WHEN r.rain_6m_normal_mm > 0 THEN ((r.rain_6m_mm - r.rain_6m_normal_mm) / r.rain_6m_normal_mm) * 100.0 ELSE 0.0 END, 2) AS rain_departure_6m_pct,
       ROUND(CASE WHEN r.rain_12m_normal_mm > 0 THEN ((r.rain_12m_mm - r.rain_12m_normal_mm) / r.rain_12m_normal_mm) * 100.0 ELSE 0.0 END, 2) AS rain_departure_12m_pct,
       ROUND(CASE WHEN r.rain_24m_normal_mm > 0 THEN ((r.rain_24m_mm - r.rain_24m_normal_mm) / r.rain_24m_normal_mm) * 100.0 ELSE 0.0 END, 2) AS rain_departure_24m_pct,
+      r.peak_temp_max_6m_c,
+      r.humidity_6m_pct,
+      r.soil_moisture_root_3m,
+      r.soil_moisture_prof_6m,
+      ROUND(r.rain_6m_mm / GREATEST(r.peak_temp_max_6m_c * 6.0, 30.0), 3) AS hydrothermal_index_6m,
       w.extraction_stage_code,
       w.well_count,
       w.block_past_obs_count,
@@ -190,7 +221,7 @@ def main() -> None:
     dup_cnt = con.execute(
         "SELECT COUNT(*) FROM (SELECT block_id, obs_date FROM wellcast.features GROUP BY 1, 2 HAVING COUNT(*) > 1)"
     ).fetchone()[0]
-    assert dup_cnt == 0, f"Found {dup_cnt} duplicate (block_id, obs_date) keys!"
+    assert dup_cnt == 0, f"Found {dup_cnt} duplicate keys!"
 
     gap_stats = con.execute(
         """
@@ -203,7 +234,7 @@ def main() -> None:
         """
     ).fetchone()
     min_gap, max_gap, train_rows = gap_stats
-    assert min_gap >= 4 and max_gap <= 8, f"Invalid forward target gap months: {min_gap}..{max_gap}"
+    assert min_gap >= 4 and max_gap <= 8
 
     features_out = (curated_dir / "features" / "features.parquet").as_posix()
     train_out = (curated_dir / "ml_train" / "train_features.parquet").as_posix()
@@ -234,7 +265,7 @@ def main() -> None:
 
     infer_cnt = con.execute(f"SELECT COUNT(*) FROM read_parquet('{infer_out}')").fetchone()[0]
     audit = {
-        "feature_schema_version": "v2_hydro_spatial_equilibrium",
+        "feature_schema_version": "v4_multimodal_soil_heat_intraseasonal",
         "total_feature_rows": int(con.execute("SELECT COUNT(*) FROM wellcast.features").fetchone()[0]),
         "clean_ml_train_rows": int(train_rows),
         "latest_inference_blocks": int(infer_cnt),

@@ -1,9 +1,15 @@
 import React from "react";
-import { CloudRain } from "lucide-react";
+import { CloudRain, Flame } from "lucide-react";
 
 const STOPS = ["normal", "minus10", "minus20", "minus30"];
 
-export default function ScenarioSlider({ scenario, onChangeScenario, t }) {
+export default function ScenarioSlider({
+  scenario,
+  onChangeScenario,
+  heatStress = false,
+  onToggleHeatStress,
+  t,
+}) {
   const activeIdx = Math.max(0, STOPS.indexOf(scenario));
 
   return (
@@ -39,6 +45,22 @@ export default function ScenarioSlider({ scenario, onChangeScenario, t }) {
           </button>
         ))}
       </div>
+
+      {typeof onToggleHeatStress === "function" && (
+        <div className={`heat-stress-bar ${heatStress ? "active" : ""}`}>
+          <label className="heat-toggle-label">
+            <input
+              type="checkbox"
+              checked={heatStress}
+              onChange={(e) => onToggleHeatStress(e.target.checked)}
+            />
+            <Flame size={15} className="heat-icon" />
+            <span>
+              <strong>Compound Extreme Heatwave (+1.5°C) &amp; +15% Pumping Stress</strong>
+            </span>
+          </label>
+        </div>
+      )}
     </div>
   );
 }

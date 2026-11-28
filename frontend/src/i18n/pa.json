@@ -1,0 +1,76 @@
+{
+  "appTitle": "ਵੈੱਲਕਾਸਟ ਇੰਡੀਆ (WellCast)",
+  "appSubtitle": "ਆਲ-ਇੰਡੀਆ ਬਲਾਕ ਪੱਧਰੀ ਧਰਤੀ ਹੇਠਲੇ ਪਾਣੀ ਦੀ ਭਵਿੱਖਬਾਣੀ",
+  "farmerView": "ਕਿਸਾਨ ਦ੍ਰਿਸ਼",
+  "plannerView": "ਯੋਜਨਾਕਾਰ ਡੈਸ਼ਬੋਰਡ",
+  "dataAndLimits": "ਡੇਟਾ ਸਰੋਤ ਅਤੇ ਸੀਮਾਵਾਂ",
+  "selectDistrict": "ਜ਼ਿਲ੍ਹਾ",
+  "allDistricts": "ਸਾਰੇ ਜ਼ਿਲ੍ਹੇ",
+  "selectBlock": "ਬਲਾਕ / ਤਹਿਸੀਲ",
+  "searchBlockPlaceholder": "ਬਲਾਕ ਖੋਜੋ...",
+  "riskClasses": {
+    "Safe": "ਸੁਰੱਖਿਅਤ (Safe)",
+    "Watch": "ਨਿਗਰਾਨੀ (Watch)",
+    "Critical": "ਗੰਭੀਰ (Critical)",
+    "Insufficient Data": "ਅਧੂਰਾ ਡੇਟਾ"
+  },
+  "forecastCard": {
+    "nextSeason": "ਅਗਲਾ ਸੀਜ਼ਨ",
+    "predictedDepth": "ਅਨੁਮਾਨਿਤ ਡੂੰਘਾਈ",
+    "confidenceBand": "80% ਭਰੋਸਾ ਸੀਮਾ (P10–P90)",
+    "currentDepth": "ਮੌਜੂਦਾ ਡੂੰਘਾਈ",
+    "yoyChange": "ਸਾਲਾਨਾ ਬਦਲਾਅ",
+    "wellsMonitored": "ਨਿਗਰਾਨੀ ਖੂਹ",
+    "mbglUnit": "ਮੀਟਰ ਜ਼ਮੀਨ ਹੇਠਾਂ",
+    "deeperWorseNote": "ਨੋਟ: ਵੱਧ ਡੂੰਘਾਈ (m bgl) ਦਾ ਅਰਥ ਵੱਧ ਪਾਣੀ ਦਾ ਸੰਕਟ ਹੈ।"
+  },
+  "scenario": {
+    "title": "ਜੇਕਰ ਮਾਨਸੂਨ ਮੀਂਹ ਆਮ ਨਾਲੋਂ ਘੱਟ ਪਵੇ ਤਾਂ ਕੀ ਹੋਵੇਗਾ?",
+    "subtitle": "ਸੋਕੇ ਦੇ ਪ੍ਰਭਾਵ ਨੂੰ ਤੁਰੰਤ ਦੇਖਣ ਲਈ ਸਲਾਈਡ ਕਰੋ",
+    "stops": {
+      "normal": "100% ਆਮ ਮੀਂਹ",
+      "minus10": "90% (-10% ਮੀਂਹ)",
+      "minus20": "80% (-20% ਘਾਟ)",
+      "minus30": "70% (-30% ਸੋਕਾ)"
+    }
+  },
+  "chart": {
+    "title": "ਇਤਿਹਾਸਕ ਪਾਣੀ ਦਾ ਪੱਧਰ ਅਤੇ ਅਗਲੇ ਸੀਜ਼ਨ ਦਾ ਅਨੁਮਾਨ",
+    "yAxisLabel": "ਜ਼ਮੀਨ ਹੇਠਾਂ ਡੂੰਘਾਈ (m bgl)",
+    "historical": "ਦਰਜ ਪੱਧਰ (CGWB/State GW)",
+    "predicted": "ਅਨੁਮਾਨਿਤ ਪੱਧਰ",
+    "confidence": "80% ਸੀਮਾ (P10–P90)",
+    "monsoonTitle": "ਇਤਿਹਾਸਕ ਮਾਨਸੂਨ ਮੀਂਹ ਬਨਾਮ ਆਮ (mm)"
+  },
+  "advice": {
+    "title": "ਮੌਸਮੀ ਫ਼ਸਲ ਅਤੇ ਪਾਣੀ ਦੀ ਸਲਾਹ",
+    "sourceNote": "CGWB/State GW ਖੂਹਾਂ ਅਤੇ NASA ਸੈਟੇਲਾਈਟ ਮਿੱਟੀ ਦੀ ਨਮੀ 'ਤੇ ਅਧਾਰਤ।"
+  },
+  "planner": {
+    "title": "ਰਾਜ ਅਤੇ ਬਲਾਕ ਤਰਜੀਹੀ ਸੂਚੀ",
+    "subtitle": "ਰੀਚਾਰਜ ਅਤੇ ਪਾਣੀ ਪ੍ਰਬੰਧਨ ਲਈ ਜੋਖਮ ਸਕੋਰ ਅਨੁਸਾਰ ਸੂਚੀ",
+    "exportCsv": "CSV ਡਾਊਨਲੋਡ ਕਰੋ",
+    "totalBlocks": "ਕੁੱਲ ਬਲਾਕ",
+    "criticalBlocks": "ਗੰਭੀਰ ਜੋਖਮ",
+    "watchBlocks": "ਨਿਗਰਾਨੀ ਸੂਚੀ",
+    "safeBlocks": "ਸੁਰੱਖਿਅਤ",
+    "insufficientBlocks": "ਅਧੂਰਾ ਡੇਟਾ",
+    "colRank": "ਦਰਜਾ",
+    "colDistrict": "ਜ਼ਿਲ੍ਹਾ",
+    "colBlock": "ਬਲਾਕ / ਤਹਿਸੀਲ",
+    "colCurrent": "ਮੌਜੂਦਾ (m)",
+    "colPredicted": "ਅਨੁਮਾਨ (m)",
+    "colRange": "P10–P90 (m)",
+    "colShift": "ਸਾਲਾਨਾ ਫ਼ਰਕ",
+    "colRisk": "ਜੋਖਮ ਸ਼੍ਰੇਣੀ",
+    "colScore": "ਤਣਾਅ ਸਕੋਰ",
+    "inspectOnMap": "ਨਕਸ਼ੇ 'ਤੇ ਦੇਖੋ"
+  },
+  "errors": {
+    "apiOfflineTitle": "WellCast API ਨਾਲ ਸੰਪਰਕ ਨਹੀਂ ਹੋ ਸਕਿਆ",
+    "apiOfflineBody": "ਕਿਰਪਾ ਕਰਕੇ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।",
+    "retry": "ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ",
+    "insufficientTitle": "ਨਾਕਾਫ਼ੀ ਇਤਿਹਾਸਕ ਡੇਟਾ",
+    "insufficientBody": "ਇਸ ਬਲਾਕ ਲਈ 4 ਤੋਂ ਘੱਟ ਮੌਸਮੀ ਨਿਰੀਖਣ ਉਪਲਬਧ ਹਨ।"
+  }
+}

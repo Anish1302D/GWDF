@@ -1,82 +1,53 @@
-# WellCast Data Sources & Attribution Registry
+# WellCast Pan-India v4 Data Sources & Multi-Modal Attribution Registry
 
-> **Core Integrity Policy (Verified & Enforced):**
-> 1. **Zero fabricated data.** Every groundwater reading, rainfall value, and administrative boundary polygon in WellCast originates from an authentic, public scientific or government dataset listed below.
-> 2. **Explicit gaps.** Blocks with fewer than 4 historical seasonal observations are marked `"Insufficient Data"` rather than filled with invented numbers.
-> 3. **Flagged provenance.** `is_imputed` and `rainfall_source_level = "district_gridded"` are carried explicitly through Parquet tables and REST API JSON payloads.
+> **Core Integrity Policy (Verified Across All 35 States & UTs, 2005–2026):**
+> 1. **Zero fabricated data.** All **3,465,391** raw groundwater readings, **43,344** multi-modal NASA satellite climate & soil-wetness grid-months (**1,460,088** block-months), and **5,794** sub-district boundary polygons originate from authentic public government and scientific archives.
+> 2. **Explicit gaps.** `1,654` sub-districts lacking `>= 4` valid historical seasonal observations or recent (`>= 2021`) monitoring are transparently marked `"Insufficient Data"` on the map rather than imputed with synthetic numbers.
+> 3. **Flagged provenance.** `is_imputed = False` and `rainfall_source_level = "nasa_power_multimodal_gridded"` are carried in Parquet tables and API JSON bundles.
 
 ---
 
-## 1. Locked Scope Metadata (`GATE-0` & `GATE-1` Verified)
+## 1. Verified Pan-India v4 Scope Summary
 
 | Field | Verified Value |
 |---|---|
-| **Target State (`D-01`)** | `Maharashtra` (`MH`) |
-| **Forecast Granularity (`D-02`)** | `Block / Taluka (Sub-District)` |
-| **Temporal Coverage** | Groundwater: `2013-05-01` to `2025-11-01` (26 semi-annual seasons) · Precipitation: `2012-01-01` to `2025-12-01` |
-| **Observation Cadence** | Semi-annual (`pre-monsoon` Mar–May anchored to `YYYY-05-01`, `post-monsoon` Oct–Nov anchored to `YYYY-11-01`) |
-| **Total Blocks Covered** | `356` canonical blocks across all `36` districts of Maharashtra (`7,860` block-season rows from `756,542` raw well records) |
-| **Last Verified Date** | `2026-11-26` |
+| **Geographic Scope** | **All-India (`35` States & Union Territories, `674` Districts, `5,794` Sub-Districts / Blocks)** |
+| **Actively Forecasted Blocks** | **`4,140` Sub-Districts / Blocks** (`4,539` blocks with historical groundwater series; `4,140` eligible for live `2021+` forecasting) |
+| **Temporal Coverage** | **21+ Years:** Groundwater `2005-05-01` to `2026-05-01` · Multi-Modal Climate & Soil Moisture `2005-01-01` to `2025-12-01` |
+| **Supervised ML Transitions** | **`108,486` leak-free 6-month transitions** (`131,427` causal feature rows; `135,404` total block-season water-level rows) |
+| **Last Verified Date** | `2026-11-28` |
 
 ---
 
 ## 2. Verified Dataset Registry
 
-### Dataset 1A: Central Ground Water Board (CGWB) Manual Quarterly Groundwater Levels
-| Attribute | Verified Details |
-|---|---|
-| **Canonical Table** | `wellcast.water_level` |
-| **Agency / Portal** | Central Ground Water Board (CGWB), Ministry of Jal Shakti — via National Water Data Portal (`NWIC`) |
-| **Exact Downloaded URLs** | 1. `https://nwdp.nwic.gov.in/dataset/956add67-cba9-41a5-9d5c-96d73db44aef/resource/0e7180fa-5282-4df6-bead-8ca7a7557e74/download/gwl_manual_quarterly_cgwb_mh_1991_2020.csv`<br/>2. `https://nwdp.nwic.gov.in/dataset/956add67-cba9-41a5-9d5c-96d73db44aef/resource/073029e8-492d-416c-9857-3ad3e27c69a6/download/gwl_manual_quarterly_cgwb_mh_2021_2025.csv` |
-| **Download Date** | `2026-11-26` |
-| **File Format & Size** | CSV (`13.98 MB` + `1.75 MB` = `119,937` station readings) |
-| **Licence / Terms** | Government Open Data License – India (GODL) / NWIC Open Data (`Other (Open)`) |
-| **Spatial Resolution** | Monitoring well (`Latitude`, `Longitude`, `District`, `Tehsil`, `Block`) aggregated via **median** to Block |
+### Dataset 1A: Central Ground Water Board (CGWB) Pan-India Manual Quarterly Network
+- **Agency / Portal:** Central Ground Water Board (CGWB), Ministry of Jal Shakti — via National Water Data Portal (`NWIC` CKAN package `956add67-cba9-41a5-9d5c-96d73db44aef`)
+- **Coverage:** **63 official state CSV files (`187.9 MB`)** spanning all Indian States & UTs (`1991–2020` and `2021–2025`), extracting May (`pre-monsoon`), November (`post-monsoon`), plus **January (Rabi pumping)** and **August (mid-monsoon recharge)** intra-seasonal readings.
+- **Licence:** Government Open Data License – India (GODL) / NWIC Open Data.
 
-### Dataset 1B: GSDA-Maharashtra Manual Groundwater Monitoring Network
-| Attribute | Verified Details |
-|---|---|
-| **Canonical Table** | `wellcast.water_level` (merged & deduplicated per well-season with CGWB) |
-| **Agency / Portal** | Groundwater Surveys and Development Agency (GSDA), Government of Maharashtra — via National Water Data Portal (`NWIC`) |
-| **Exact Downloaded URL** | `https://nwdp.nwic.gov.in/dataset/aab57261-b0d1-487b-8f9f-7ae2fb16637a/resource/bb185a88-c7c3-483f-b06e-784ce5322ff8/download/ground_water_level_manual_quarterly_maharashtra_1970_2025.csv` |
-| **Download Date** | `2026-11-26` |
-| **File Format & Size** | CSV (`91.49 MB`, extending through `2025`) |
-| **Licence / Terms** | Government Open Data License – India (GODL) / NWIC Open Data (`Other (Open)`) |
-| **Spatial Resolution** | Monitoring well (`Well ID`, `District Name`, `Block Name`, `Latitude`, `Longitude`) aggregated via **median** to Block |
+### Dataset 1B: 10 State Ground Water Department Manual Monitoring Networks (Up to 2026)
+- **Agency / Portal:** Official State Ground Water Departments via NWIC (`nwdp.nwic.gov.in`):
+  1. **Maharashtra (`GSDA`):** `1970–2025` (`91.5 MB`)
+  2. **Telangana (`SGWD`):** Monthly manual levels `2007–2026`
+  3. **Madhya Pradesh (`SGWD`):** Monthly manual levels `1974–2025`
+  4. **Karnataka (`SGWD`):** Monthly manual levels `1971–2026` (`3` multi-decade CSVs)
+  5. **Rajasthan (`SGWD`):** Quarterly & block manual levels `1991–2025` (`3` CSVs)
+  6. **Andhra Pradesh, Haryana, Kerala, Odisha (`SGWD`):** Quarterly manual levels `1991–2025` (`8` CSVs, `293.7 MB` total across `data/raw_local/state_gw_depts/`)
+- **Combined Raw Observations Scanned:** **`3,465,391` well readings** -> **`2,452,945`** valid `2005–2026` station readings (**`97.66%` spatial/alias block match rate**) -> **`1,074,183`** de-duplicated seasonal station-readings across **`4,539`** blocks in **`32`** States/UTs.
 
-### Dataset 2: Monthly Agroclimatology Precipitation & Normals (Primary Predictor)
-| Attribute | Verified Details |
-|---|---|
-| **Canonical Table** | `wellcast.rainfall_monthly` |
-| **Agency / Portal** | NASA Langley Research Center — Prediction Of Worldwide Energy Resources (`NASA POWER`) Agroclimatology Archive (`PRECTOTCORR` bias-corrected precipitation) |
-| **Exact API Endpoint** | `https://power.larc.nasa.gov/api/temporal/monthly/point?parameters=PRECTOTCORR&community=AG&start=2012&end=2025&format=JSON` |
-| **Supplementary Reference** | IMD District Daily & Maharashtra SW Daily Rainfall via NWIC (`https://nwdp.nwic.gov.in/dataset/9380580f-9bf0-4708-9773-0cea3cbc595a`) |
-| **Download Date** | `2026-11-26` |
-| **File Format & Coverage** | `6,048` district-months (`2012-01` to `2025-12`) across all `36` Maharashtra districts -> mapped to `59,808` block-month rows |
-| **Licence / Terms** | Public Domain / Open Scientific Data (NASA Earth Science Division; credit: NASA POWER Project) |
-| **Climatological Normal** | Computed deterministically per district and calendar month over `2013–2024` (`12-year` baseline); tagged `rainfall_source_level = "district_gridded"` |
+### Dataset 2: 21-Year Multi-Modal NASA POWER Climate & Satellite Soil Moisture Grid (`2005–2025`)
+- **Agency / Portal:** NASA Langley Research Center — `NASA POWER` Agroclimatology & Land Surface Assimilation Archive (`https://power.larc.nasa.gov/api/temporal/monthly/point`)
+- **Variables Ingested (`5` monthly + `1` static topographic):**
+  - `PRECTOTCORR` — Bias-corrected monthly precipitation (`mm`) + `2005–2024` calendar-month normals
+  - `T2M_MAX` — Peak monthly 2-metre air temperature (`°C`) for evapotranspirative heat stress
+  - `RH2M` — Relative humidity at 2 metres (`%`)
+  - `GWETROOT` — Root-zone soil wetness fraction (`0.0–1.0`)
+  - `GWETPROF` — Surface-to-bedrock profile soil moisture saturation (`0.0–1.0`)
+  - `elev_m` — Grid surface elevation (`m ASL`) from NASA POWER GeoJSON header
+- **Coverage:** **`172` nationwide `1.5°` cells** (`43,344` cell-months, `2005–2025`) mapped to **`1,460,088` block-month rows**.
+- **Licence:** Open Scientific Data / Public Domain (credit: NASA POWER Project).
 
-### Dataset 3:CGWB Official Block Extraction Stage Context
-| Attribute | Verified Details |
-|---|---|
-| **Canonical Column** | `wellcast.block.extraction_stage` (`extraction_stage_code`) |
-| **Handling Applied** | Because IN-GRES (`ingres.iith.ac.in`) does not publish an unauthenticated bulk CSV export for Maharashtra's 356 talukas, WellCast strictly obeys its zero-fabrication policy by setting `extraction_stage = "Unknown"` (`extraction_stage_code = -1`) rather than inventing official government classifications, relying directly on observed CGWB/GSDA monitoring-well depths and multi-year drawdown trends |
-
-### Dataset 4: Administrative Boundaries GeoJSON (Interactive Map Layer)
-| Attribute | Verified Details |
-|---|---|
-| **Canonical Output** | `frontend/public/geo/MH_blocks.geojson` & `data/processed_local/api/geojson/MH_blocks.geojson` |
-| **Source Repository** | Census of India 2011 / Local Government Directory (LGD) Maharashtra Sub-District Shapefile mirror (`datta07/INDIAN-SHAPEFILES`) |
-| **Exact Downloaded URL** | `https://raw.githubusercontent.com/datta07/INDIAN-SHAPEFILES/master/STATES/MAHARASHTRA/MAHARASHTRA_SUBDISTRICTS.geojson` |
-| **Download Date** | `2026-11-26` |
-| **Processing** | Removed 1 non-Maharashtra border sliver (`Vijayapura`), merged multi-part talukas into `356` canonical Maharashtra blocks across `36` districts, and simplified topology to `455.7 KB` for fast mobile rendering |
-
----
-
-## 3. Data Quality & Cleaning Summary (`data/scripts/fetch_and_clean.py`)
-
-- **Total raw monitoring-well records scanned:** `756,542`
-- **Valid `2013–2025` seasonal (`pre-monsoon` / `post-monsoon`) readings (`0 < depth_mbgl <= 250`):** `94,371`
-- **Block name + GPS point-in-polygon match rate:** `100.0%`
-- **Imputed target values:** `0` (`is_imputed = False` across 100% of rows)
-- **District renamings normalized (`name_aliases.json`):** `Aurangabad -> Chhatrapati Sambhajinagar`, `Osmanabad -> Dharashiv`, `Ahmadnagar -> Ahilyanagar`, `Bid -> Beed`, `Buldana -> Buldhana`, `Gondiya -> Gondia`, `Raigarh -> Raigad`, `Sindudurg -> Sindhudurg`.
+### Dataset 3: All-India State & Sub-District Administrative Boundaries
+- **Source:** Census of India / Local Government Directory (LGD) Shapefile/GeoJSON (`INDIA_STATES.geojson` & `INDIAN_SUB_DISTRICTS.geojson`)
+- **Web Optimization:** Simplified into `INDIA_states.geojson` (**`212.4 KB`**) plus `35` lazy-loaded per-state block GeoJSON files (`frontend/public/geo/states/<STATE_CODE>_blocks.geojson`, averaging **`134.3 KB`** per state).
