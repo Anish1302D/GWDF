@@ -76,40 +76,40 @@ export default function MapView({
 
     const lightCanvas = maptilerKey
       ? L.tileLayer(
-        `https://api.maptiler.com/maps/dataviz-light/256/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(maptilerKey)}`,
-        { attribution: mtAttr, maxZoom: 19 }
-      )
+          `https://api.maptiler.com/maps/dataviz-light/256/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(maptilerKey)}`,
+          { attribution: mtAttr, maxZoom: 19 }
+        )
       : L.layerGroup([
-        L.tileLayer(
-          "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
-          { attribution: "Tiles &copy; Esri", maxZoom: 16 }
-        ),
-        L.tileLayer(
-          "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
-          { maxZoom: 16 }
-        ),
-      ]);
+          L.tileLayer(
+            "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+            { attribution: "Tiles &copy; Esri", maxZoom: 16 }
+          ),
+          L.tileLayer(
+            "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
+            { maxZoom: 16 }
+          ),
+        ]);
 
     const osmStreets = maptilerKey
       ? L.tileLayer(
-        `https://api.maptiler.com/maps/streets-v2/256/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(maptilerKey)}`,
-        { attribution: mtAttr, maxZoom: 19 }
-      )
+          `https://api.maptiler.com/maps/streets-v2/256/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(maptilerKey)}`,
+          { attribution: mtAttr, maxZoom: 19 }
+        )
       : L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        attribution:
-          '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-        maxZoom: 19,
-      });
+          attribution:
+            '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+          maxZoom: 19,
+        });
 
     const terrainTopo = maptilerKey
       ? L.tileLayer(
-        `https://api.maptiler.com/maps/topo-v2/256/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(maptilerKey)}`,
-        { attribution: mtAttr, maxZoom: 18 }
-      )
+          `https://api.maptiler.com/maps/topo-v2/256/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(maptilerKey)}`,
+          { attribution: mtAttr, maxZoom: 18 }
+        )
       : L.tileLayer(
-        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}",
-        { attribution: "Tiles &copy; Esri", maxZoom: 18 }
-      );
+          "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}",
+          { attribution: "Tiles &copy; Esri", maxZoom: 18 }
+        );
 
     lightCanvas.addTo(map);
     L.control
@@ -165,17 +165,24 @@ export default function MapView({
           const sName = feature?.properties?.state || sc;
           const info = stateLookup.get(sc);
           const rc = info?.risk_class || "Insufficient Data";
-          const critTxt = info ? `Critical: ${info.critical} · Watch: ${info.watch}` : "No data";
+          const rcLabel = t.riskClasses?.[rc] || rc;
+          const critLabel = t.map?.tooltipCrit || "Critical";
+          const watchLabel = t.map?.tooltipWatch || "Watch";
+          const noDataLabel = t.map?.tooltipNoData || "No data";
+          const unitMbgl = t.map?.unitMbgl || "m bgl";
+          const unitMPerYr = t.map?.unitMPerYr || "m/yr";
+          const critTxt = info ? `${critLabel}: ${info.critical} · ${watchLabel}: ${info.watch}` : noDataLabel;
           const meanTxt =
             info?.mean_predicted_depth_mbgl != null
-              ? `Mean Forecast: ${info.mean_predicted_depth_mbgl.toFixed(1)} m bgl`
+              ? `${t.map?.tooltipMeanForecast || "Mean Forecast"}: ${info.mean_predicted_depth_mbgl.toFixed(1)} ${unitMbgl}`
               : "";
           const trTxt =
             info?.mean_trend_5yr != null
-              ? ` · 5-Yr Velocity: ${info.mean_trend_5yr > 0 ? "+" : ""}${info.mean_trend_5yr.toFixed(2)} m/yr`
+              ? ` · ${t.map?.tooltipVelocity || "5-Yr Velocity"}: ${info.mean_trend_5yr > 0 ? "+" : ""}${info.mean_trend_5yr.toFixed(2)} ${unitMPerYr}`
               : "";
+          const exploreHint = t.map?.tooltipExplore || "Click to explore blocks →";
           featLayer.bindTooltip(
-            `<strong>${sName}</strong> (${sc})<br/>${rc} · ${critTxt}<br/>${meanTxt}${trTxt}<br/><em>Click to explore blocks →</em>`,
+            `<strong>${sName}</strong> (${sc})<br/>${rcLabel} · ${critTxt}<br/>${meanTxt}${trTxt}<br/><em>${exploreHint}</em>`,
             { sticky: true, direction: "top" }
           );
           featLayer.on("click", () => {
@@ -218,15 +225,17 @@ export default function MapView({
         const bName = feature?.properties?.block_name || bid;
         const dName = feature?.properties?.district || "";
         const rc = info?.risk_class || "Insufficient Data";
+        const unitMbgl = t.map?.unitMbgl || "m bgl";
+        const unitMPerYr = t.map?.unitMPerYr || "m/yr";
         const predTxt =
           info?.predicted_depth_mbgl != null
-            ? `${info.predicted_depth_mbgl.toFixed(1)} m bgl`
-            : "N/A";
+            ? `${info.predicted_depth_mbgl.toFixed(1)} ${unitMbgl}`
+            : t.compare?.na || "N/A";
         const trTxt =
           info?.depth_trend_5yr != null
-            ? ` · 5-Yr: ${info.depth_trend_5yr > 0 ? "+" : ""}${info.depth_trend_5yr.toFixed(2)} m/yr`
+            ? ` · ${t.map?.tooltipFiveYr || "5-Yr"}: ${info.depth_trend_5yr > 0 ? "+" : ""}${info.depth_trend_5yr.toFixed(2)} ${unitMPerYr}`
             : "";
-        const riskLabel = t.riskClasses[rc] || rc;
+        const riskLabel = t.riskClasses?.[rc] || rc;
 
         featLayer.bindTooltip(
           `<strong>${bName}</strong> (${dName})<br/>${riskLabel} · ${predTxt}${trTxt}`,
@@ -278,20 +287,20 @@ export default function MapView({
             onClick={() => onSelectState("ALL")}
           >
             <ArrowLeft size={14} />
-            <span>All-India Map</span>
+            <span>{t.map?.allIndiaMap || "All-India Map"}</span>
           </button>
         ) : (
           <span className="map-hint-pill">
-            🇮🇳 Click any Indian State to drill into Block / Tehsil forecasts
+            {t.map?.clickStateHint || "🇮🇳 Click any Indian State to drill into Block / Tehsil forecasts"}
           </span>
         )}
 
-        <div className="map-mode-pills" role="group" aria-label="Map coloring layer">
+        <div className="map-mode-pills" role="group" aria-label={t.map?.layerAria || "Map coloring layer"}>
           <Layers size={14} className="accent-icon" />
           {[
-            { id: "risk", label: "Risk Class" },
-            { id: "depth", label: "Depth (m)" },
-            { id: "trend", label: "5-Yr Trend" },
+            { id: "risk", label: t.map?.modeRisk || "Risk Class" },
+            { id: "depth", label: t.map?.modeDepth || "Depth (m)" },
+            { id: "trend", label: t.map?.modeTrend || "5-Yr Trend" },
           ].map((m) => (
             <button
               key={m.id}
@@ -308,11 +317,11 @@ export default function MapView({
       <div
         ref={containerRef}
         className="leaflet-map-container"
-        aria-label="India groundwater risk map"
+        aria-label={t.map?.mapAria || "India groundwater risk map"}
       />
 
       {layerMode === "risk" && (
-        <div className="map-legend" role="region" aria-label="Risk legend">
+        <div className="map-legend" role="region" aria-label={t.map?.legendRiskAria || "Risk legend"}>
           {["Critical", "Watch", "Safe", "Insufficient Data"].map((rc) => (
             <div key={rc} className="legend-item">
               <span
@@ -320,20 +329,20 @@ export default function MapView({
                 style={{ backgroundColor: RISK_COLORS[rc] }}
                 aria-hidden="true"
               />
-              <span>{t.riskClasses[rc] || rc}</span>
+              <span>{t.riskClasses?.[rc] || rc}</span>
             </div>
           ))}
         </div>
       )}
 
       {layerMode === "depth" && (
-        <div className="map-legend" role="region" aria-label="Predicted depth legend">
+        <div className="map-legend" role="region" aria-label={t.map?.legendDepthAria || "Predicted depth legend"}>
           {[
-            { c: "#0EA5E9", l: "< 5 m (Shallow)" },
-            { c: "#16A34A", l: "5 – 10 m" },
-            { c: "#D97706", l: "10 – 18 m" },
-            { c: "#DC2626", l: "> 18 m (Deep)" },
-            { c: "#9CA3AF", l: "No Data" },
+            { c: "#0EA5E9", l: t.map?.depthShallow || "< 5 m (Shallow)" },
+            { c: "#16A34A", l: t.map?.depthModerate || "5 – 10 m" },
+            { c: "#D97706", l: t.map?.depthDeep || "10 – 18 m" },
+            { c: "#DC2626", l: t.map?.depthVeryDeep || "> 18 m (Deep)" },
+            { c: "#9CA3AF", l: t.map?.depthNoData || "No Data" },
           ].map((it) => (
             <div key={it.l} className="legend-item">
               <span className="legend-swatch" style={{ backgroundColor: it.c }} />
@@ -344,12 +353,12 @@ export default function MapView({
       )}
 
       {layerMode === "trend" && (
-        <div className="map-legend" role="region" aria-label="5-year trend legend">
+        <div className="map-legend" role="region" aria-label={t.map?.legendTrendAria || "5-year trend legend"}>
           {[
-            { c: "#0284C7", l: "Recovering (≤ -0.15 m/yr)" },
-            { c: "#16A34A", l: "Stable (±0.15 m/yr)" },
-            { c: "#D97706", l: "Declining (+0.15 to +0.6 m/yr)" },
-            { c: "#DC2626", l: "Rapid Drop (> +0.6 m/yr)" },
+            { c: "#0284C7", l: t.map?.trendRecovering || "Recovering (≤ -0.15 m/yr)" },
+            { c: "#16A34A", l: t.map?.trendStable || "Stable (±0.15 m/yr)" },
+            { c: "#D97706", l: t.map?.trendDeclining || "Declining (+0.15 to +0.6 m/yr)" },
+            { c: "#DC2626", l: t.map?.trendRapid || "Rapid Drop (> +0.6 m/yr)" },
           ].map((it) => (
             <div key={it.l} className="legend-item">
               <span className="legend-swatch" style={{ backgroundColor: it.c }} />
