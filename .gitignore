@@ -28,11 +28,14 @@ frontend/node_modules/
 frontend/dist/
 frontend/.env.local
 
-# Packaging Artifacts
+# Packaging & Demo Video Artifacts
 infra/build/
 infra/s3_data_bucket_upload/
+demo/
 *.zip
 *.tar.gz
+*.mp4
+*.webm
 
 # OS / Editor
 .DS_Store
