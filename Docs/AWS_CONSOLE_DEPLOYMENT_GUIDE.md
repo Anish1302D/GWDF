@@ -1,57 +1,66 @@
-# WellCast: Pure Browser GUI Deployment Guide (No AWS CLI, No CloudShell)
+# WellCast Pan-India v4: First-Time AWS Browser Deployment Guide (Zero CLI Required)
 
-Deploy the entire WellCast architecture in your project's assigned AWS region (**`ap-southeast-2`**, Account ID **`621503941447`**) using **only standard AWS Web Console screens** — no AWS CLI and no CloudShell needed!
-
----
-
-## Ready-to-Upload Folders on Your PC
-
-Already built for you on disk:
-1. **`d:\Projects\GWDF\infra\s3_data_bucket_upload\`** (**only 23 compact files total!**) — contains `raw/`, `curated/`, `forecasts/`, `models/`, and consolidated `api/` JSON bundles. Drag-and-drop straight into S3 in 5 seconds!
-2. **`d:\Projects\GWDF\infra\build\lambda_api.zip`** (`4.7 KB`) — upload directly in AWS Lambda Console.
-3. **`d:\Projects\GWDF\frontend\dist\`** (`7 files`) — drag-and-drop straight into your S3 Web bucket.
-
-*(To regenerate at any time: `.\.venv\Scripts\python.exe infra/package_for_console_upload.py`)*
+This guide walks through deploying **WellCast Pan-India v4** from scratch using **only your web browser** (no AWS CLI and no CloudShell needed). Every deployment file is already pre-built on your Windows PC.
 
 ---
 
-## Step 1: Budget / Spend Guardrail (Already Done!)
+## Pre-Built Files Ready on Your PC
 
-- Project `WellCast` (`621503941447`, `ap-southeast-2`) created with **\$20.00 spend limit** active.
+1. **`d:\Projects\GWDF\infra\s3_data_bucket_upload\`** (`479` files, `126.8 MB`) — contains the complete Pan-India Data Lake (`raw/`, `curated/`, `forecasts/`, `models/`) and fast state-sharded `api/` JSON bundles (`35` States/UTs, `5,794` blocks, `4` drought scenarios).
+2. **`d:\Projects\GWDF\infra\build\lambda_api.zip`** (`5.6 KB`) — ready-to-upload Python serverless API package.
+3. **`d:\Projects\GWDF\frontend\dist\`** — compiled React + MapTiler production web app.
+
+*(To refresh these bundles at any time: `.\.venv\Scripts\python.exe infra\package_for_console_upload.py`)*
 
 ---
 
-## Step 2: Create the 2 Private S3 Buckets & Drag-and-Drop the Data Lake (3 min)
+## Step 0: Starting From Your "You don't have any projects yet" Screen (2 min)
 
-1. Close the CloudShell panel at the bottom (`X`), type **`S3`** in the top AWS Console `Search` bar, and open **S3**.
-2. Click **`Create bucket`**:
-   - **Bucket name:** `wellcast-data-621503941447-ap-southeast-2`
-   - Leave **Block all public access = ON** (checked) -> scroll down and click **`Create bucket`**.
-3. Click **`Create bucket`** a second time:
-   - **Bucket name:** `wellcast-web-621503941447-ap-southeast-2`
-   - Leave **Block all public access = ON** (checked) -> click **`Create bucket`**.
-4. **Upload the Data Lake via Drag-and-Drop (Zero CloudShell!):**
-   - Click into **`wellcast-data-621503941447-ap-southeast-2`** -> click **`Upload`**.
-   - Open Windows File Explorer to:
+1. Choose which AWS account you want to deploy in:
+   - **To deploy in this account (`Madhura`):** Click **`Create your first project`** -> name it **`WellCast`** -> choose region **`Asia Pacific (Mumbai) ap-south-1`** (or keep the default region if locked) -> finish creating the project so you land inside the **AWS Management Console**.
+   - **Or to switch to your earlier account (`Anish`, `$314` credits):** Click **`Add session`** (or click **`Madhura ▾`** top-right) and sign in to that account, then open your **`WellCast`** project.
+2. Once inside the **AWS Management Console**, look at the **top-right bar** and note two things:
+   - **Your Region** (e.g., `Mumbai (ap-south-1)` or `Sydney (ap-southeast-2)`). **Keep this exact same region selected for every step below!** *(Exception: IAM and CloudFront automatically say `Global` — that is normal.)*
+   - **Your 12-digit Account ID:** Click your account name in the top-right corner -> copy the 12-digit number (without hyphens), e.g., `123456789012`. Anywhere below you see `<ACCOUNT_ID>` or `<REGION>`, substitute yours.
+3. **Set a Free Cost Alert / Spend Limit (`$10`–`$20`):**
+   - If using AWS Projects (`settings.aws.com/billing`), set the project spend limit to **`$20.00`**.
+   - Or search **`Budgets`** in the top search bar -> **Create budget -> Use a template -> Monthly cost budget** -> set **`$5.00`** -> enter your email -> **Create budget**.
+
+---
+
+## Step 1: Create 2 Private S3 Buckets & Upload Data (5 min)
+
+1. In the top AWS search bar, type **`S3`** and open **Amazon S3**.
+2. **Create Bucket #1 (Data Lake & Forecast Bundles):**
+   - Click the orange **`Create bucket`** button.
+   - **Bucket name:** `wellcast-data-<ACCOUNT_ID>` *(all lowercase, e.g., `wellcast-data-123456789012`)*.
+   - **Block Public Access settings:** Leave **`Block all public access` CHECKED (ON)**.
+   - Scroll to the bottom and click **`Create bucket`**.
+3. **Create Bucket #2 (Frontend Website Files):**
+   - Click **`Create bucket`** again.
+   - **Bucket name:** `wellcast-web-<ACCOUNT_ID>`.
+   - Leave **`Block all public access` CHECKED (ON)** -> click **`Create bucket`**.
+4. **Drag-and-Drop Your Data Into Bucket #1:**
+   - Click on **`wellcast-data-<ACCOUNT_ID>`** -> click **`Upload`**.
+   - Open **Windows File Explorer** on your PC and go to:
      ```text
      d:\Projects\GWDF\infra\s3_data_bucket_upload
      ```
-   - Select **all 5 folders inside it** (`api`, `curated`, `forecasts`, `models`, `raw`) and **drag them into the S3 Upload page** in Firefox -> scroll down and click **`Upload`**.
-   - Wait ~10 seconds until all **23 files** show **Succeeded**, then click **Close**.
-5. *(Optional 30s hygiene)* Inside `wellcast-data-621503941447-ap-southeast-2` -> **Management** tab -> **Create lifecycle rule**: Name `cleanup-athena`, Prefix `athena-results/`, check *Expire current versions of objects* after `7` days -> **Create rule**.
+   - Select **all 5 folders inside it** (`api`, `curated`, `forecasts`, `models`, `raw`) and **drag-and-drop them** into the AWS S3 Upload box in your browser.
+   - Scroll to the bottom and click **`Upload`**. Wait ~30–60 seconds until the bar turns green (**Upload succeeded**), then click **`Close`**.
 
 ---
 
-## Step 3: Amazon Athena Setup & Top-10 Verification (3 min)
+## Step 2: Set Up Amazon Athena Serverless SQL Over S3 (4 min)
 
-1. Type **`Athena`** in the top Search bar -> open **Amazon Athena** -> launch **Query editor**.
-2. Create the `100 MB`-capped workgroup:
-   - Left menu -> **Workgroups -> Create workgroup**:
-     - Workgroup name: `wellcast-wg`
-     - Query result location: `s3://wellcast-data-621503941447-ap-southeast-2/athena-results/`
-     - Expand **Data usage controls -> Per-query data usage control** -> set **`100` MB** -> **Create workgroup**.
-   - Switch to **`wellcast-wg`** in the top-right Workgroup dropdown of the Query editor.
-3. Run these statements one by one in the Athena Query Editor:
+1. In the top AWS search bar, type **`Athena`** -> open **Amazon Athena** -> click **`Launch query editor`** (if prompted, choose *Query your data with Trino SQL*).
+2. **Set Query Result Location & 100 MB Safety Cap:**
+   - In the left sidebar of Athena, click **`Workgroups`** -> click **`Create workgroup`**:
+     - **Workgroup name:** `wellcast-wg`
+     - Scroll to **Query result configuration** -> **Location of query result:** `s3://wellcast-data-<ACCOUNT_ID>/athena-results/`
+     - Expand **Data usage controls -> Per-query data usage control** -> enter **`100`** MB -> click **`Create workgroup`**.
+   - Go back to **`Query editor`** (left sidebar) and change the **Workgroup** dropdown (top-right) to **`wellcast-wg`** (click *Acknowledge* if asked).
+3. Paste and click **`Run`** on each SQL block below **one at a time** (replace `<ACCOUNT_ID>` with your 12 digits):
 
 ```sql
 CREATE DATABASE IF NOT EXISTS wellcast;
@@ -60,163 +69,135 @@ CREATE DATABASE IF NOT EXISTS wellcast;
 ```sql
 CREATE EXTERNAL TABLE IF NOT EXISTS wellcast.block (
   block_id STRING, state_code STRING, state STRING, district STRING, block_name STRING,
-  extraction_stage STRING, extraction_stage_code INT, lat DOUBLE, lon DOUBLE, granularity STRING
+  extraction_stage STRING, extraction_stage_code INT, lat DOUBLE, lon DOUBLE, elev_m DOUBLE, granularity STRING
 )
 STORED AS PARQUET
-LOCATION 's3://wellcast-data-621503941447-ap-southeast-2/raw/block/';
-```
-
-```sql
-CREATE EXTERNAL TABLE IF NOT EXISTS wellcast.rainfall_monthly (
-  block_id STRING, month DATE, rainfall_mm DOUBLE, normal_rainfall_mm DOUBLE,
-  departure_from_normal_pct DOUBLE, rainfall_source_level STRING, is_imputed BOOLEAN
-)
-STORED AS PARQUET
-LOCATION 's3://wellcast-data-621503941447-ap-southeast-2/raw/rainfall_monthly/';
-```
-
-```sql
-CREATE EXTERNAL TABLE IF NOT EXISTS wellcast.water_level (
-  block_id STRING, obs_date DATE, year INT, season STRING, season_code INT,
-  depth_mbgl DOUBLE, well_count INT, is_imputed BOOLEAN
-)
-STORED AS PARQUET
-LOCATION 's3://wellcast-data-621503941447-ap-southeast-2/raw/water_level/';
+LOCATION 's3://wellcast-data-<ACCOUNT_ID>/raw/block/';
 ```
 
 ```sql
 CREATE EXTERNAL TABLE IF NOT EXISTS wellcast.forecasts (
-  block_id STRING, state STRING, district STRING, block_name STRING, scenario STRING,
+  block_id STRING, state_code STRING, state STRING, district STRING, block_name STRING, scenario STRING,
   rainfall_pct_of_normal INT, forecast_season STRING, current_depth_mbgl DOUBLE,
   predicted_depth_mbgl DOUBLE, lower_bound DOUBLE, upper_bound DOUBLE,
-  predicted_yoy_change_mbgl DOUBLE, risk_class STRING, risk_score DOUBLE,
-  model_version STRING, generated_at TIMESTAMP
+  predicted_yoy_change_mbgl DOUBLE, depth_trend_5yr DOUBLE, risk_class STRING, risk_score DOUBLE,
+  resilience_grade STRING, model_version STRING, generated_at TIMESTAMP
 )
 STORED AS PARQUET
-LOCATION 's3://wellcast-data-621503941447-ap-southeast-2/forecasts/';
+LOCATION 's3://wellcast-data-<ACCOUNT_ID>/forecasts/';
 ```
 
 ```sql
-SELECT block_id, district, block_name, current_depth_mbgl, predicted_depth_mbgl, risk_class, risk_score
+SELECT block_id, state, district, block_name, predicted_depth_mbgl, risk_class, risk_score, resilience_grade
 FROM wellcast.forecasts
 WHERE scenario = 'normal' AND risk_class <> 'Insufficient Data'
 ORDER BY risk_score DESC
 LIMIT 10;
 ```
-*(Take a screenshot of that Top-10 Athena query result!)*
+*(Take a screenshot of that Top-10 All-India query result for your hackathon demo!)*
 
 ---
 
-## Step 4: Run One Short-Lived Amazon SageMaker Training Job (5 min)
+## Step 3: Deploy the Serverless Backend (IAM + AWS Lambda + API Gateway) (6 min)
 
-1. Open **IAM -> Roles -> Create role**:
-   - Trusted entity: **AWS service** -> Use case: **SageMaker** (`SageMaker - Execution`) -> Next -> Name: `wellcast-sagemaker-training-role` -> **Create role**.
-   - Open `wellcast-sagemaker-training-role` -> **Add permissions -> Create inline policy -> JSON** -> paste:
-     ```json
-     {
-       "Version": "2012-10-17",
-       "Statement": [
-         {
-           "Effect": "Allow",
-           "Action": ["s3:GetObject", "s3:PutObject", "s3:ListBucket"],
-           "Resource": [
-             "arn:aws:s3:::wellcast-data-621503941447-ap-southeast-2",
-             "arn:aws:s3:::wellcast-data-621503941447-ap-southeast-2/curated/*",
-             "arn:aws:s3:::wellcast-data-621503941447-ap-southeast-2/models/*"
-           ]
-         }
-       ]
-     }
-     ```
-     Name it `WellCastSageMakerS3` -> **Create policy**.
-2. Open **Amazon SageMaker AI -> Training -> Training jobs -> Create training job**:
-   - **Job name:** `wellcast-xgb-mh-prod`
-   - **IAM role:** `wellcast-sagemaker-training-role`
-   - **Algorithm options:** Choose *Your own algorithm container in ECR*:
-     - **Container:** `783357654285.dkr.ecr.ap-southeast-2.amazonaws.com/sagemaker-xgboost:1.7-1` *(official `ap-southeast-2` SageMaker XGBoost image)*
-     - **Training input mode:** `File`
-   - **Resource configuration:** Instance type `ml.m5.large` · Instance count `1` · Additional volume `10 GB`
-   - **Stopping condition:** Maximum runtime **`10` minutes (`600` seconds)**
-   - **Hyperparameters** (click *Add hyperparameter* twice):
-     - Key `sagemaker_program` -> Value `train.py`
-     - Key `sagemaker_submit_directory` -> Value `s3://wellcast-data-621503941447-ap-southeast-2/models/code/sourcedir.tar.gz`
-   - **Input data configuration:** Channel name `train` · S3 location `s3://wellcast-data-621503941447-ap-southeast-2/curated/ml_train/`
-   - **Output data configuration:** S3 output path `s3://wellcast-data-621503941447-ap-southeast-2/models/`
-   - Click **`Create training job`**. Wait ~2 minutes until status is **`Completed`** (auto-terminates to \$0/hr immediately!).
-
----
-
-## Step 5: Deploy Backend API (AWS Lambda + API Gateway HTTP API) (5 min)
-
-1. **Create Least-Privilege Lambda IAM Role:**
-   - Open **IAM -> Roles -> Create role** -> AWS service -> **Lambda** -> Next (don't check any managed policies) -> Name: `wellcast-lambda-api-role` -> **Create role**.
-   - Open `wellcast-lambda-api-role` -> **Add permissions -> Create inline policy -> JSON** -> paste:
-     ```json
-     {
-       "Version": "2012-10-17",
-       "Statement": [
-         {
-           "Sid": "ReadPrecomputedApiJsonOnly",
-           "Effect": "Allow",
-           "Action": ["s3:GetObject"],
-           "Resource": "arn:aws:s3:::wellcast-data-621503941447-ap-southeast-2/api/*"
-         },
-         {
-           "Sid": "LambdaCloudWatchLogs",
-           "Effect": "Allow",
-           "Action": ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"],
-           "Resource": "arn:aws:logs:ap-southeast-2:621503941447:log-group:/aws/lambda/wellcast-api:*"
-         }
-       ]
-     }
-     ```
-     Name it `WellCastLambdaReadOnly` -> **Create policy**.
-2. **Create Lambda Function:**
-   - Open **AWS Lambda -> Create function -> Author from scratch**:
-     - Name: `wellcast-api` · Runtime: **Python 3.12** · Architecture: **`arm64`**
-     - Change default execution role -> **Use an existing role** -> `wellcast-lambda-api-role` -> **Create function**.
-   - **Code tab -> Upload from -> .zip file** -> select `d:\Projects\GWDF\infra\build\lambda_api.zip` -> **Save**.
-   - Scroll down to **Runtime settings -> Edit** -> set **Handler** to `lambda_handler.handler` -> **Save**.
-   - **Configuration -> General configuration -> Edit:** Memory `256 MB`, Timeout `10 sec` -> **Save**.
-   - **Configuration -> Environment variables -> Edit**, add:
-     - `FORECAST_BUCKET` = `wellcast-data-621503941447-ap-southeast-2`
-     - `AWS_REGION_OVERRIDE` *(not needed; Lambda auto-sets `AWS_REGION`)*
-     - `ALLOWED_ORIGIN` = `*` *(lock to CloudFront URL in Step 6)*
-     - `CACHE_TTL_SECONDS` = `300`
-3. **Create API Gateway HTTP API:**
-   - Open **Amazon API Gateway -> Create API -> HTTP API -> Build**:
-     - Add integration: **Lambda** -> select `wellcast-api` · API name: `wellcast-http-api` -> **Next**.
-     - Add 5 routes (all pointing to `wellcast-api`):
-       - `GET` `/health`
-       - `GET` `/blocks`
-       - `GET` `/blocks/{block_id}/forecast`
-       - `GET` `/blocks/{block_id}/history`
-       - `GET` `/rankings`
-     - Stage name: `prod` (Auto-deploy ON) -> **Create**.
-   - Left sidebar -> **CORS -> Configure**:
-     - `Access-Control-Allow-Origin`: `*`
-     - `Access-Control-Allow-Methods`: `GET`, `OPTIONS`
-     - `Access-Control-Allow-Headers`: `content-type` -> **Save**.
-   - Open `https://<API_ID>.execute-api.ap-southeast-2.amazonaws.com/prod/health` in Firefox — confirm `"status": "ok"` and `"blocks_indexed": 356`!
-
----
-
-## Step 6: Build React App & Deploy via Private S3 + CloudFront OAC (6 min)
-
-1. Tell me your `<API_ID>` invoke URL (or run locally in PowerShell):
-   ```powershell
-   Set-Content -Path "d:\Projects\GWDF\frontend\.env.production" -Value "VITE_API_BASE_URL=https://<API_ID>.execute-api.ap-southeast-2.amazonaws.com/prod"
-   Push-Location d:\Projects\GWDF\frontend
-   npm run build
-   Pop-Location
+### 3A. Create the IAM Permission Role for Lambda
+1. Search **`IAM`** in the top AWS search bar -> left menu **`Roles`** -> click **`Create role`**.
+2. **Trusted entity type:** `AWS service` -> **Service or use case:** select **`Lambda`** -> click **`Next`**.
+3. On *Add permissions*, search for **`AWSLambdaBasicExecutionRole`**, check its box -> click **`Next`**.
+4. **Role name:** `wellcast-lambda-role` -> click **`Create role`**.
+5. Click on the newly created **`wellcast-lambda-role`** -> **`Add permissions` -> `Create inline policy`** -> switch tab at top-right to **`JSON`** -> paste (replacing `<ACCOUNT_ID>`):
+   ```json
+   {
+     "Version": "2012-10-17",
+     "Statement": [
+       {
+         "Effect": "Allow",
+         "Action": ["s3:GetObject"],
+         "Resource": "arn:aws:s3:::wellcast-data-<ACCOUNT_ID>/api/*"
+       }
+     ]
+   }
    ```
-2. Open **S3 -> `wellcast-web-621503941447-ap-southeast-2` -> Upload** -> drag everything inside `d:\Projects\GWDF\frontend\dist\` (`index.html`, `assets`, `geo`) -> **Upload**.
-3. Open **CloudFront -> Create distribution**:
-   - Origin domain: `wellcast-web-621503941447-ap-southeast-2.s3.ap-southeast-2.amazonaws.com`
-   - Origin access: **Origin access control settings (recommended)** -> **Create new OAC** -> Create.
-   - Viewer protocol policy: **Redirect HTTP to HTTPS**.
-   - Web Application Firewall (WAF): **Do not enable security protections**.
-   - Default root object: `index.html` -> **Create distribution**.
-   - Click **Copy policy** banner -> paste into `wellcast-web-...` -> **Permissions -> Bucket policy**.
-   - Under CloudFront **Error pages**, map `403` and `404` -> `/index.html` with HTTP `200`.
-4. Lock `ALLOWED_ORIGIN` in Lambda and API Gateway CORS to `https://<DIST_ID>.cloudfront.net`.
+   Click **`Next`** -> **Policy name:** `WellCastReadApiJson` -> **`Create policy`**.
+
+### 3B. Create the AWS Lambda Function
+1. Search **`Lambda`** in the top AWS search bar -> click **`Create function`** (make sure your top-right region matches your S3 bucket region!).
+2. Choose **`Author from scratch`**:
+   - **Function name:** `wellcast-api`
+   - **Runtime:** `Python 3.12`
+   - Expand **`Change default execution role`** -> choose **`Use an existing role`** -> select **`wellcast-lambda-role`** -> click **`Create function`**.
+3. **Upload Code:**
+   - Under the **`Code`** tab -> click **`Upload from` -> `.zip file`** -> choose:
+     ```text
+     d:\Projects\GWDF\infra\build\lambda_api.zip
+     ```
+     Click **`Save`**.
+4. **Set the Handler Name (Important!):**
+   - Stay on the **`Code`** tab, scroll down to **`Runtime settings`**, and click **`Edit`**.
+   - Change **Handler** from `lambda_function.lambda_handler` to:
+     ```text
+     lambda_handler.handler
+     ```
+   - Click **`Save`**.
+5. **Set Memory, Timeout & Environment Variables:**
+   - Click the **`Configuration`** tab -> **`General configuration`** -> **`Edit`**:
+     - **Memory:** `256` MB · **Timeout:** `0` min `10` sec -> **`Save`**.
+   - Click **`Environment variables`** (left side under Configuration) -> **`Edit`** -> **`Add environment variable`**:
+     - Key: `FORECAST_BUCKET` · Value: `wellcast-data-<ACCOUNT_ID>`
+     - Key: `ALLOWED_ORIGIN` · Value: `*`
+     - Key: `CACHE_TTL_SECONDS` · Value: `300`
+     - Click **`Save`**.
+
+### 3C. Connect Public HTTPS URL via API Gateway
+1. Search **`API Gateway`** in the top search bar -> click **`Create API`** -> find **`HTTP API`** (NOT REST API) and click **`Build`**.
+2. **Step 1 (Create API):**
+   - Click **`Add integration`** -> choose **`Lambda`** -> select **`wellcast-api`**.
+   - **API name:** `wellcast-http-api` -> click **`Next`**.
+3. **Step 2 (Configure routes):**
+   - Set **Method** = `ANY`, **Resource path** = `/{proxy+}`, **Integration target** = `wellcast-api` *(if another default route is listed, change its path to `/{proxy+}`)* -> click **`Next`**.
+4. **Step 3 (Define stages):** Leave Stage name as **`$default`** with **Auto-deploy = ON** -> click **`Next`** -> click **`Create`**.
+5. **Enable CORS:**
+   - In the left menu under *Develop*, click **`CORS`** -> click **`Configure`**:
+     - **Access-Control-Allow-Origin:** type `*` and click **Add**
+     - **Access-Control-Allow-Methods:** select `GET` and `OPTIONS`
+     - **Access-Control-Allow-Headers:** type `content-type` and click **Add**
+     - Click **`Save`**.
+6. **Test Your Live Backend!**
+   - Click **`Stages`** (or **`API: wellcast-http-api`**) in the left menu and copy the **`Invoke URL`** (looks like `https://abc123xyz.execute-api.<region>.amazonaws.com`).
+   - Open a new browser tab and visit `<YOUR_INVOKE_URL>/health` — you should see JSON showing `"status": "ok"`, `"states_indexed": 35`, `"blocks_forecasted": 4140`!
+
+---
+
+## Step 4: Build & Host the Live React App on CloudFront HTTPS (6 min)
+
+1. **Rebuild Frontend With Your Live API Gateway URL:**
+   - Paste your `<YOUR_INVOKE_URL>` to me in chat (and I will build it for you in 5 seconds!), **OR** run this in PowerShell on your PC:
+     ```powershell
+     Set-Content -Path "d:\Projects\GWDF\frontend\.env.production" -Value "VITE_API_BASE_URL=https://YOUR_API_ID.execute-api.YOUR_REGION.amazonaws.com"
+     cd d:\Projects\GWDF\frontend
+     npm run build
+     ```
+2. **Upload Website Files to Bucket #2 (`wellcast-web-<ACCOUNT_ID>`):**
+   - Open **S3 -> `wellcast-web-<ACCOUNT_ID>` -> `Upload`**.
+   - Open Windows File Explorer to `d:\Projects\GWDF\frontend\dist`.
+   - Drag **`index.html`**, the **`assets`** folder, and the **`geo`** folder into S3 -> click **`Upload`**.
+3. **Create Your Public HTTPS CloudFront Website:**
+   - Search **`CloudFront`** in the top AWS search bar -> click **`Create a CloudFront distribution`**.
+   - **Origin domain:** Click the box and pick `wellcast-web-<ACCOUNT_ID>.s3.<region>.amazonaws.com`.
+   - **Origin access:** Select **`Origin access control settings (recommended)`** -> click **`Create new OAC`** -> click **`Create`** in the popup.
+   - Scroll down to **Viewer protocol policy:** select **`Redirect HTTP to HTTPS`**.
+   - **Web Application Firewall (WAF):** select **`Do not enable security protections`** *(avoids fixed monthly WAF charges!)*.
+   - Scroll down to **Settings -> Default root object:** type **`index.html`** *(do not add a leading slash)*.
+   - Click **`Create distribution`**.
+4. **Paste the Auto-Generated S3 Bucket Policy (Crucial 30-Second Step!):**
+   - Right after creating the distribution, a yellow/blue banner appears at the top saying *"The S3 bucket policy needs to be updated"* with a **`Copy policy`** button.
+   - Click **`Copy policy`** -> open **S3 -> `wellcast-web-<ACCOUNT_ID>` -> `Permissions` tab** -> scroll to **`Bucket policy` -> `Edit`** -> paste the copied JSON -> click **`Save changes`**.
+5. **Open Your Live App!**
+   - Back in CloudFront, wait ~2–3 minutes until *Last modified* changes from `Deploying` to a timestamp.
+   - Copy the **`Distribution domain name`** (e.g., `https://d1234abcd.cloudfront.net`) and open it in your browser — your Pan-India WellCast v4 app is now **live on AWS**!
+
+---
+
+## Optional Step 5: Run a 2-Minute SageMaker Training Job for Extra AWS Credit Points
+
+If you want a completed **Amazon SageMaker** job in your AWS Console for screenshots/judges, see `Docs/AWS_INFRA_AND_SECURITY.md` or ask in chat once Steps 1–4 are live — `sourcedir.tar.gz` and `curated/ml_train/` are already uploaded in `wellcast-data-<ACCOUNT_ID>`!

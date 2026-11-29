@@ -7,7 +7,7 @@ Built for the **Campus to Cloud Hackathon sponsored by AWS** (Techfest 2026-27, 
  
 | | |
 |---|---|
-| **Live prototype** | `https://<your-cloudfront-id>.cloudfront.net` *(replace after deploy)* |
+| **Live prototype** | https://d3h5de8dszpl4v.cloudfront.net |
 | **Demo video** | `<link>` *(under 3 minutes)* |
 | **AWS Builder Center alias** | `<your-alias>` |
 | **Team** | `<names>` |

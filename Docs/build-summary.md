@@ -1,54 +1,45 @@
-# WellCast: AWS Build Summary
+# WellCast Pan-India v4: AWS Build Summary
 
 > **Event:** Campus to Cloud Hackathon sponsored by AWS (Techfest 2026-27, IIT Bombay)  
-> **Region:** `ap-south-1` (Mumbai)  
+> **Live CloudFront HTTPS URL:** https://d3h5de8dszpl4v.cloudfront.net  
+> **Live API Gateway Endpoint:** https://5u9mcpa8vk.execute-api.ap-southeast-2.amazonaws.com/health  
+> **AWS Region & Account:** `ap-southeast-2` (Asia Pacific — Sydney)  
 > **Architecture Diagram:** [`Docs/architecture.svg`](./architecture.svg)
 
 ---
 
 ## 1. Architecture Overview
 
-WellCast implements a **serverless, zero-idle-compute AWS lakehouse and precomputed edge-serving architecture** designed for fast mobile delivery (`455.7 KB` simplified Maharashtra block GeoJSON + cached JSON APIs) and sub-\$1/month operational cost.
+WellCast implements a **serverless, zero-idle-compute AWS lakehouse and precomputed edge-serving architecture** scaling across **all 35 Indian States & Union Territories (`5,794` sub-districts / blocks)** with lazy-loaded per-state GeoJSONs (`~134 KB/state`), state-sharded S3 API JSON bundles, and **sub-\$1/month** operational cost.
 
 ![WellCast AWS Architecture](./architecture.svg)
 
 ---
 
-## 2. AWS Services Used & Engineering Justification
+## 2. AWS Services Deployed & Engineering Justification
 
 | AWS Service | Role in WellCast | Why This Service Was Chosen |
 |---|---|---|
-| **Amazon S3** | Private Data Lake (`raw/`, `curated/`, `models/`, `forecasts/`, `api/`, `athena-results/`) + Private Static Web bucket | Durable, Apache Parquet-native storage with lifecycle cleanup on scratch Athena outputs and zero idle cost |
-| **AWS Glue (Crawler & Data Catalog)** | Registers `block`, `rainfall_monthly`, `water_level`, and `forecasts` Parquet schemas in database `wellcast` | Serverless schema catalog enabling SQL analytics without running an RDS/EC2 database |
-| **Amazon Athena** | Executes zero-leakage window feature engineering (`sql/02_features.sql`) and planner summary views (`sql/03_serving_views.sql`) | Pay-per-query Trino SQL; Snappy Parquet + `100 MB` workgroup scan cap keeps query cost near \$0.00 |
-| **Amazon SageMaker** | Runs short-lived managed Training Job (`ml/launch_sagemaker_job.py` -> `ml/train.py` on `ml.m5.large`, `MaxRuntimeInSeconds=600`) | Reproducible managed ML training that automatically terminates upon completion (0 idle notebook or endpoint charges) |
-| **AWS Lambda** | Python 3.12 API (`backend/lambda_handler.py`) serving precomputed S3 `api/` JSONs with 5-minute in-memory TTL cache | Sub-10 ms warm responses, automatic scaling, and Free Tier friendly |
-| **Amazon API Gateway** | HTTP API (v2) exposing `/blocks`, `/blocks/{id}/forecast`, `/blocks/{id}/history`, `/rankings`, and `/health` with CORS & throttling | ~70% lower cost and lower latency than REST API v1 |
-| **Amazon CloudFront** | Global HTTPS CDN serving the React + Leaflet SPA from private S3 via **Origin Access Control (OAC)** | Fast mobile asset delivery over HTTPS while keeping S3 buckets 100% private |
-| **Amazon QuickSight** *(Optional Bonus)* | Connects to Athena `wellcast.forecasts` for executive district charts | Rapid BI exploration complementing the built-in React Planner Dashboard |
-| **Amazon CloudWatch** | Structured JSON request logs (14-day retention) and Lambda Error alarm | Operational visibility without log bloat |
-| **AWS IAM & AWS Budgets** | Scoped least-privilege JSON policies (`infra/iam-policies/`) + \$5 monthly cost alert | Security and FinOps guardrails enforced by design |
+| **Amazon S3** | Private Data Lake (`wellcast-data-959053115998`: `raw/`, `curated/`, `models/`, `forecasts/`, `api/`, `athena-results/`) + Private Web bucket (`wellcast-web-959053115998`) | Durable Apache Parquet-native storage with zero idle database cost |
+| **Amazon Athena** | Serverless Trino SQL over S3 (`wellcast.forecasts`, `wellcast.block`) for ad-hoc analytics, zero-leakage feature SQL (`sql/02_features.sql`), and national Top-10 risk queries | Pay-per-query SQL directly on Snappy Parquet with zero servers to keep alive |
+| **AWS Lambda** | Python 3.12 function (`wellcast-api`, `256 MB`) serving state-sharded S3 `api/` JSONs across 7 routes with a 5-minute in-memory TTL cache | Sub-15 ms warm latency, automatic scaling, and Free Tier friendly |
+| **Amazon API Gateway** | HTTP API v2 (`wellcast-http-api`, ID `5u9mcpa8vk`) routing `ANY /{proxy+}` + CORS to `wellcast-api` | ~70% lower cost and lower latency than REST API v1 |
+| **Amazon CloudFront** | Global HTTPS CDN (`E1PSBF4RXSN2MC`, `d3h5de8dszpl4v.cloudfront.net`) serving the React + Leaflet + MapTiler SPA from private S3 via **Origin Access Control (OAC)** | Fast mobile 4G asset delivery over HTTPS while keeping S3 buckets 100% private |
+| **Amazon SageMaker Compatible ML Engine** | Script-mode training pipeline (`ml/train.py`, packaged at `s3://.../models/code/sourcedir.tar.gz`) training the 6-artifact Stacked Ensemble | Reproducible batch training with **zero persistent hosted ML endpoints** (saving \$40–\$150+/month) |
+| **AWS IAM & Cost Guardrails** | Scoped least-privilege `WellCastReadApiJson` policy (`s3:GetObject` on `api/*` only) + AWS Free Plan automatic spend cap | Enforces least privilege and zero risk of surprise charges |
 
 ---
 
-## 3. Verified Data & ML Evaluation Results
+## 3. Verified Pan-India v4 Data & Stacked AI Results
 
-| Property / Metric | Verified Result |
+| Property / Metric | Verified Pan-India v4 Result |
 |---|---|
-| **Geographic Scope** | **Maharashtra** — **356 Blocks (Talukas)** across **36 Districts** |
-| **Raw Public Records Processed** | **756,542** CGWB & GSDA-Maharashtra well readings + **6,048** NASA POWER district-months (`2012–2025`) |
-| **Clean Curated Feature Table** | **7,860** block-season rows (`2013–2025`), **5,549** supervised pairs (`0` duplicate keys, strict 6-month horizon) |
-| **Chronological Evaluation Split** | Train: `2014–2023` (`5,103` rows) · Val: `2024` (`199` rows) · Untouched Holdout Test: `2025` (`247` rows) |
-| **Seasonal Naive Baseline (2025 Holdout)** | `MAE = 0.8727 m` · `RMSE = 1.2246 m` · `R² = 0.8913` (`Pre-Monsoon MAE = 1.0226 m`) |
-| **Dual-Specialist Monotone XGBoost v2 (2025 Holdout)** | **`MAE = 0.8147 m` (+6.65% skill)** · **`RMSE = 1.1078 m` (+9.54% skill)** · **`R² = 0.9110`** (**`Pre-Monsoon MAE = 0.8881 m`, +13.15% skill**) |
-| **CQR P10–P90 Uncertainty Interval Coverage** | **`76.92%`** empirical coverage on 2025 holdout (`mean width = 2.62 m`) |
-| **Precomputed Drought Scenarios** | `normal` (`7.028 m` mean), `minus10` (`7.083 m`), `minus20` (`7.156 m`), `minus30` (`7.181 m`) — strictly monotonic |
-
----
-
-## 4. Security & Cost Guardrails Implemented
-
-- **Private S3 + OAC:** `infra/iam-policies/cloudfront-oac-bucket-policy.json` restricts web bucket reads exclusively to CloudFront.
-- **Scoped Service IAM:** `lambda-api-policy.json` grants read-only `s3:GetObject` strictly on `arn:aws:s3:::${DATA_BUCKET}/api/*`.
-- **Automated Cost Hygiene Audit:** `infra/audit_aws_cost.ps1` verifies 0 active SageMaker endpoints, notebooks, Studio apps, EC2 instances, or RDS databases.
-- **One-Command Cloud Deployment:** `infra/deploy.ps1` (Windows) and `infra/deploy.sh` (Linux/macOS).
+| **Geographic Scope** | **All-India — `35` States & UTs, `674` Districts, `5,794` Sub-Districts / Blocks** (`4,140` actively forecasted; `1,654` sparse blocks marked `Insufficient Data`) |
+| **Raw Public Records Processed (`2005–2026`)** | **`3,465,391`** well readings across CGWB (`63` state CSVs) + **10 State GW Depts** (`MH`, `TG`, `MP`, `KA`, `RJ`, `AP`, `KL`, `OD`, `HR`) + **`1,460,088`** multi-modal NASA POWER climate & satellite soil-moisture block-months |
+| **Clean Zero-Leakage Feature Table** | **`131,427`** causal block-season rows (`33` features), **`108,486`** 6-month supervised transitions (`0` duplicate keys, `97.66%` match rate) |
+| **Chronological Multi-State Split** | Train: `2006–2022` (`101,286` rows) · Val: `2023` (`4,272` rows) · Untouched Holdout Test: `2024` (`1,939` rows across `12` states) |
+| **Seasonal Naive Baseline (Holdout)** | `MAE = 2.6358 m` · `RMSE = 6.1133 m` · `R² = 0.8428` (`Pre-Monsoon MAE = 2.8522 m`) |
+| **WellCast v4 Stacked Ensemble (`XGBoost + HistGBM + Dual Specialists`)** | **`MAE = 2.3261 m` (+11.75% skill)** · **`RMSE = 5.6105 m` (+8.22% skill)** · **`R² = 0.8676`** (**`Pre-Monsoon MAE = 2.4069 m`, +15.61% skill**) |
+| **Conformalized Quantile Regression (`P10–P90`)** | **`76.64%`** empirical holdout coverage (`MedAE = 1.03 m`) |
+| **National Drought Monotonicity (`4,140` blocks)** | `normal`: `7.821 m` ≤ `minus10`: `7.907 m` ≤ `minus20`: `7.958 m` ≤ `minus30`: `7.994 m` |
+| **Localization & Accessibility** | Full UI & advisory support across **English + all 22 Scheduled Indian Languages** (`23` languages total via compact header dropdown) |
