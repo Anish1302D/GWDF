@@ -32,6 +32,7 @@ frontend/.env.local
 infra/build/
 infra/s3_data_bucket_upload/
 demo/
+submission_drive_folder/
 *.zip
 *.tar.gz
 *.mp4
