@@ -1,7 +1,7 @@
 """Pan-India v4 Multi-Agency & Multi-Modal Lakehouse Builder (2005-2026, 21+ Years).
 
 Ingests authentic public datasets cached in `data/raw_local/`:
-  1. All-India Sub-District & State Boundaries (`5,795` canonical blocks across `35` States/UTs)
+  1. All-India Sub-District & State Boundaries (`5,794` canonical blocks across `35` States/UTs)
   2. Central Ground Water Board (CGWB) Manual Quarterly Network (`63` state CSVs, 2005-2025,
      capturing Pre-Monsoon, Post-Monsoon, PLUS January Rabi & August Mid-Monsoon intra-seasonal signals!)
   3. 10 State Ground Water Department Manual Networks (`MH`, `TG`, `MP`, `KA`, `RJ`, `AP`, `KL`, `OD`, `HR`, up to 2026!)

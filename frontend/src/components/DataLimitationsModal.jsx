@@ -5,6 +5,11 @@ import { formatMessage } from "../i18n";
 export default function DataLimitationsModal({ open, onClose, healthMeta, t = {} }) {
   if (!open) return null;
   const mt = t.modal || {};
+  const refreshDay = (
+    healthMeta?.model_refreshed_at ||
+    healthMeta?.generated_at ||
+    "2026-12-09"
+  ).slice(0, 10);
 
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="limits-title">
@@ -50,10 +55,21 @@ export default function DataLimitationsModal({ open, onClose, healthMeta, t = {}
                 mt.sec1Item3Body ||
                   "Census of India / LGD All-India State & Sub-District GeoJSON boundaries ({blocks} units across {states} States & UTs).",
                 {
-                  blocks: healthMeta?.blocks_indexed?.toLocaleString() || "5,795",
+                  blocks: (healthMeta?.blocks_indexed || 5794).toLocaleString(),
                   states: healthMeta?.states_indexed || 35,
                 }
               )}
+            </li>
+            <li>
+              <strong>Timestamps &amp; AWS Deployment Metadata:</strong> Latest National Well
+              Observation: <code>{healthMeta?.latest_observation_date || "2025-11-01"}</code> ·
+              Current Target Forecast Horizon:{" "}
+              <code>{healthMeta?.forecast_season || "2026-pre-monsoon"}</code> · Model Refreshed:{" "}
+              <code>{refreshDay}</code> · Active AWS Region:{" "}
+              <code>{healthMeta?.region || "ap-southeast-2"}</code> (Amazon S3, Athena, Lambda, API
+              Gateway HTTP API, CloudFront OAC, IAM &amp; CloudWatch Logs). Blocks whose latest
+              published NWIC agency archive ends in 2021–2024 are explicitly badged{" "}
+              <em>Historical NWIC Archive Snapshot</em>.
             </li>
           </ul>
 
@@ -73,9 +89,9 @@ export default function DataLimitationsModal({ open, onClose, healthMeta, t = {}
                   "Active Model: {modelVersion} · Forecasted Units: {forecasted} · Holdout MAE: {mae} m (+{skill}% skill over seasonal naive).",
                 {
                   modelVersion: healthMeta?.model_version || "wellcast-stacked-xgb-hgb-cqr-v4",
-                  forecasted: healthMeta?.blocks_forecasted?.toLocaleString() || "4,140",
-                  mae: healthMeta?.holdout_mae_mbgl ?? "—",
-                  skill: healthMeta?.skill_vs_baseline_pct ?? "—",
+                  forecasted: (healthMeta?.blocks_forecasted || 4140).toLocaleString(),
+                  mae: healthMeta?.holdout_mae_mbgl ?? "2.3261",
+                  skill: healthMeta?.skill_vs_baseline_pct ?? "11.75",
                 }
               )}
             </li>
@@ -91,7 +107,7 @@ export default function DataLimitationsModal({ open, onClose, healthMeta, t = {}
             <li>
               <strong>{mt.sec3Item2Title || "Decision Support Only:"}</strong>{" "}
               {mt.sec3Item2Body ||
-                "Block medians, Explainable AI drivers, and crop/recharge simulators guide seasonal planning and do not substitute for site-specific hydrogeological surveys."}
+                "Block medians, Explainable AI drivers, Panchayat Water-Budget plans, and crop/recharge simulators guide seasonal planning and do not substitute for site-specific hydrogeological surveys."}
             </li>
           </ul>
         </div>

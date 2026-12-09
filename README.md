@@ -57,57 +57,55 @@ WellCast ingests rainfall and groundwater-level data, joins them at **block leve
 - a **planner dashboard** (ranked blocks, trends, scenarios).
 **Key features**
  
-- 🗺️ **All-India Interactive Map (`35` States/UTs, `5,794` Blocks)** with **3-Mode Choropleth Switcher** (*Risk Class* · *Predicted Depth (m)* · *5-Yr Depletion Trend*) and GPS *"Use My Location"*
-- 📈 **Stacked Physics-Guided AI Ensemble** (`Monotone XGBoost` + `Scikit-Learn HistGBM` + `Dual Season Specialists` + `Conformalized Quantile Regression P10–P90`) trained on **3.47M well readings (`2005–2026`)** + **NASA Satellite Soil Moisture & Heat**
+- 🗺️ **All-India Interactive Map (`35` States/UTs, `5,794` Blocks)** with **3-Mode Choropleth Switcher** (*Risk Class* · *Predicted Depth (m)* · *5-Yr Depletion Trend*), GPS *"Near Me"*, and **Offline/Timeout Cached Fallback**
+- 🛠️ **Action Mode — Panchayat Water Budget & Action Planner:** Deterministic seasonal water-balance calculator (`expected recharge + captured rainwater − crop water demand − estimated pumping = seasonal balance`) across cultivated area, crop mix, borewells, pumping intensity, 4 rainfall scenarios (`100%–70%`), and 6 supply/demand interventions, outputting a **1-Page Printable Panchayat Action Plan** & **Localized WhatsApp Advisory**
+- 📝 **Report Today's Well Level (`Community Reported`):** Anonymous field well-level reporting (`date`, `depth`, `m/ft`, `well type`, `note`) explicitly badged *Community Reported (Unverified)* so single crowdsourced entries never silently alter official forecasts
+- 📈 **Stacked Physics-Guided AI Ensemble** (`Monotone XGBoost` + `Scikit-Learn HistGBM` + `Dual Season Specialists` + `Conformalized Quantile Regression P10–P90`) trained on **3.47M well readings (`2005–2026`)** + **NASA Satellite Soil Moisture & Heat**, displaying separated **Latest Observation Date**, **Target Forecast Season**, and **Model Refresh Date**
 - 🧠 **Explainable AI ("Why This Forecast?") & 20-Year Aquifer Health Scorecard (`A–F` Grade)** showing live NASA deep soil wetness, peak heat demand, elevation, and 20-year shallowest-to-deepest range gauge
 - 🌧️ **Compound Climate Stress Simulator:** Precomputed `100% / 90% / 80% / 70%` rainfall drought slider **plus** live **`+1.5°C` Extreme Heatwave & `+15%` Pumping Surge** stress overlay
 - 🌾 **Crop Water-Budget Advisor, Borewell Safe-Depth & Rooftop/Farm-Pond Recharge Simulator**, and **Cross-India 3-Block Compare Studio**
-- 📲 **One-Click Gram Panchayat / KVK WhatsApp Bulletin** & **5-Language Localization** (`English`, `Hindi`, `Marathi`, `Punjabi`, `Tamil`)
+- 📲 **One-Click Gram Panchayat / KVK WhatsApp Bulletin** & **23-Language Localization** (`English` + all `22` Constitutional Indian Languages)
 - 📊 **National & State Planner Leaderboard** with CSV export across `4,140` actively forecasted blocks
 ---
  
 ## 4. Architecture
- 
-### 4.1 High-level architecture
- 
+
+### 4.1 Deployed AWS architecture (`ap-southeast-2`)
+
 ```mermaid
 flowchart LR
-    subgraph Sources["Public data sources"]
-        A1[Rainfall data]
-        A2[Groundwater level data]
-        A3[Extraction stage data]
+    subgraph Sources["Public data sources (2005-2026)"]
+        A1[NASA POWER Climate & Soil Moisture]
+        A2[CGWB + 10 State GW Dept Wells]
+        A3[Census / LGD Block Boundaries]
     end
- 
-    subgraph Storage["Amazon S3 data lake"]
-        S1[(raw/)]
-        S2[(curated/)]
-        S3[(forecasts/)]
+
+    subgraph Batch["Reproducible Local / Batch Pipeline"]
+        ETL[Python + DuckDB Feature Pipeline]
+        ML[Stacked XGBoost + HistGBM + CQR]
     end
- 
-    subgraph Analytics["Analytics and ML"]
-        G[AWS Glue Crawler]
-        AT[Amazon Athena]
-        SM[Amazon SageMaker<br/>training job]
+
+    subgraph Storage["Amazon S3 (ap-southeast-2, Private)"]
+        S1[(raw/ & curated/ Parquet)]
+        S2[(forecasts/ Parquet)]
+        S3[(api/ State-Sharded JSONs)]
+        SW[(Private Web Bucket)]
     end
- 
-    subgraph Serving["Serving layer"]
-        APIGW[API Gateway]
-        L[AWS Lambda]
-        CF[CloudFront + S3<br/>React web app]
-        QS[Amazon QuickSight<br/>planner dashboard]
+
+    subgraph Serving["Live AWS Serverless Serving Layer"]
+        AT[Amazon Athena SQL<br/>wellcast.forecasts]
+        L[AWS Lambda Python 3.12<br/>wellcast-api]
+        APIGW[Amazon API Gateway<br/>HTTP API v2]
+        CF[Amazon CloudFront OAC<br/>HTTPS Global CDN]
+        CW[Amazon CloudWatch Logs & IAM]
     end
- 
-    Sources --> S1
-    S1 --> G --> AT
-    AT -->|feature SQL| S2
-    S2 --> SM
-    SM -->|forecasts| S3
-    S3 --> AT
-    AT --> L --> APIGW --> CF
-    AT --> QS
- 
-    EB[EventBridge schedule] -.->|monthly refresh| AT
-    CW[CloudWatch] -.->|logs and alarms| L
+
+    Sources --> ETL --> ML
+    ETL --> S1
+    ML --> S2 --> AT
+    ML --> S3 --> L --> APIGW --> CF
+    SW --> CF
+    CW -.-> L
 ```
  
 ### 4.2 Data pipeline (sequence)
@@ -191,20 +189,20 @@ erDiagram
  
 ---
  
-## 5. AWS services and why
- 
-| Service | Role in WellCast | Why this choice |
-|---|---|---|
-| **Amazon S3** | Data lake (`raw/`, `curated/`, `forecasts/`) and static hosting for the web app | Cheap, durable, free-tier friendly |
-| **AWS Glue (Crawler)** | Detects schema and registers tables | Lets Athena query files without running a database |
-| **Amazon Athena** | Serverless SQL for joins, feature engineering and serving queries | Pay per query, no servers to keep alive |
-| **Amazon SageMaker** | Trains the forecasting model in a short-lived training job | Managed training; no idle cost when the job ends |
-| **Amazon QuickSight** | Planner dashboard (ranked blocks, trends, maps) | Fast BI without custom front-end work |
-| **AWS Lambda + API Gateway** | Thin JSON API that queries Athena or reads precomputed JSON | Serverless, near-zero idle cost |
-| **Amazon CloudFront** | HTTPS global delivery of the React app | Fast, free-tier friendly, stable public URL |
-| **Amazon EventBridge** | Monthly scheduled refresh | Automates re-ingestion and re-forecasting |
-| **Amazon CloudWatch** | Logs, metrics, alarms | Visibility into Lambda and pipeline failures |
-| **AWS IAM** | Least-privilege roles per component | Security baseline |
+## 5. AWS services actually deployed (and why)
+
+Active deployment region: **`ap-southeast-2` (Asia Pacific — Sydney)** (CloudFront edge delivery is global).
+
+| Service | Status | Role in WellCast | Why this choice |
+|---|---|---|---|
+| **Amazon S3** | **Deployed & Running** | Private Data Lake (`wellcast-data-959053115998`: `raw/`, `curated/`, `forecasts/`, `api/`) and Private Web Bucket (`wellcast-web-959053115998`) | Durable Parquet & JSON storage with Block Public Access ON and zero idle database cost |
+| **Amazon Athena** | **Deployed & Queried** | Serverless Trino SQL over S3 Parquet (`wellcast.forecasts`, `wellcast.block`) | Pay-per-query SQL analytics without running RDS/EC2 servers |
+| **AWS Lambda** | **Deployed & Running** | Python 3.12 function (`wellcast-api`) serving 8 endpoints (`/health`, `/states`, `/blocks`, `/blocks/nearest`, `/forecast`, `/history`, `/reports`, `/rankings`) with 5-minute memory cache | Sub-15 ms warm latency under the Lambda Always-Free allowance |
+| **Amazon API Gateway** | **Deployed & Running** | HTTP API v2 (`wellcast-http-api`, `5u9mcpa8vk`) with CORS routing `ANY /{proxy+}` to Lambda | ~70% lower cost and lower latency than REST API v1 |
+| **Amazon CloudFront** | **Deployed & Running** | Global HTTPS CDN (`d3h5de8dszpl4v.cloudfront.net`) reading private S3 via **Origin Access Control (OAC)** | Fast rural 4G asset delivery over HTTPS while keeping S3 buckets completely private |
+| **AWS IAM & CloudWatch** | **Deployed & Running** | Least-privilege role (`wellcast-lambda-role` scoped to `s3:GetObject` on `api/*`) + Lambda execution logs | Security and observability baseline |
+
+*Transparency note:* Model training (`ml/train.py`) and 4-scenario batch scoring (`ml/make_forecasts.py`) execute as an offline/batch pipeline (with a SageMaker script-mode entry point included in `ml/` for optional managed retraining). **Glue Crawler, QuickSight, EventBridge, and 24/7 SageMaker inference endpoints are intentionally NOT deployed**, keeping monthly cloud cost under **\$1.00 USD** while our built-in React Planner Dashboard provides interactive rankings and CSV export directly in the app.
  
 ---
  
@@ -264,15 +262,18 @@ erDiagram
  
 ## 8. API reference
  
-Base URL: `https://<api-id>.execute-api.ap-south-1.amazonaws.com/prod`
+Base URL (Live AWS Deployment in `ap-southeast-2`): `https://5u9mcpa8vk.execute-api.ap-southeast-2.amazonaws.com`
  
 | Method | Path | Description |
 |---|---|---|
-| `GET` | `/blocks?state=&district=` | List blocks with current risk class |
-| `GET` | `/blocks/{block_id}/forecast?scenario=normal` | Forecast, confidence range and risk class |
-| `GET` | `/blocks/{block_id}/history` | Historical water level and rainfall |
-| `GET` | `/rankings?state=&limit=20` | Top at-risk blocks (planner view) |
-| `GET` | `/health` | Health check |
+| `GET` | `/health` | Health check, active AWS region (`ap-southeast-2`), latest observation date, model refresh date, and target forecast season |
+| `GET` | `/states?scenario=normal` | National state-by-state groundwater risk summary (`35` States/UTs) |
+| `GET` | `/blocks?state=MH&district=&scenario=normal` | List blocks in a state (or `ALL`) with risk class, depth, and snapshot metadata |
+| `GET` | `/blocks/nearest?lat=&lon=&scenario=normal` | Nearest block lookup via Haversine GPS distance |
+| `GET` | `/blocks/{block_id}/forecast?scenario=normal` | Block forecast, `P10–P90` CQR bounds, XAI drivers, scorecard grade, and separated timestamps |
+| `GET` | `/blocks/{block_id}/history` | Multi-decade seasonal water-level and monsoon rainfall history |
+| `GET` / `POST` | `/blocks/{block_id}/reports` | List or submit anonymous `Community Reported` well readings (never mutates official forecasts) |
+| `GET` | `/rankings?state=ALL&limit=50` | Top at-risk blocks across India or a single state |
  
 **Example response**
  
@@ -373,15 +374,9 @@ python -m venv .venv
 cd frontend && npm install && npm run dev
 ```
 
-### AWS deployment (`ap-south-1` Mumbai)
+### AWS deployment (`ap-southeast-2` — Live Reference Deployment)
 
-1. Configure your non-root IAM CLI profile (`aws configure --profile wellcast`) and set a \$5 AWS Budgets alert (see [`Docs/AWS_INFRA_AND_SECURITY.md`](./Docs/AWS_INFRA_AND_SECURITY.md)).
-2. Create private S3 buckets (`FORECAST_BUCKET` and `WEB_BUCKET`), Glue database `wellcast`, Athena workgroup `wellcast-wg` (`100 MB` scan cap), Lambda `wellcast-api`, HTTP API Gateway `/prod`, and CloudFront OAC distribution.
-3. Run a managed short-lived SageMaker training job (`ml/launch_sagemaker_job.py`) and deploy all assets in one command:
-   ```powershell
-   .\infra\deploy.ps1 -ForecastBucket <data-bucket> -WebBucket <web-bucket> -CloudFrontDistId <dist-id>
-   .\infra\audit_aws_cost.ps1 -DataBucket <data-bucket> -WebBucket <web-bucket>
-   ```
+See [`Docs/AWS_CONSOLE_DEPLOYMENT_GUIDE.md`](./Docs/AWS_CONSOLE_DEPLOYMENT_GUIDE.md) for zero-CLI browser upload steps using `infra/package_for_console_upload.py` (`infra/build/lambda_api.zip`, `infra/s3_data_bucket_upload/`, and `frontend/dist/`).
 
 ---
 

@@ -1,4 +1,4 @@
-"""Lightweight local HTTP server wrapping `backend.lambda_handler.handler`.
+"""Lightweight local HTTP server wrapping `backend.lambda_handler.handler` (GET, POST, OPTIONS).
 
 Run from repository root:
     .venv\\Scripts\\python.exe backend/local_server.py --port 8000
@@ -24,9 +24,17 @@ class LambdaAdapterHandler(BaseHTTPRequestHandler):
     def _dispatch(self, method: str) -> None:
         parsed = urlparse(self.path)
         query = {k: v[0] for k, v in parse_qs(parsed.query, keep_blank_values=False).items() if v}
+        raw_body = ""
+        if method in ("POST", "PUT", "PATCH"):
+            content_len = int(self.headers.get("Content-Length", "0") or "0")
+            if content_len > 0:
+                raw_body = self.rfile.read(min(content_len, 65536)).decode("utf-8", errors="replace")
+
         event = {
             "rawPath": parsed.path,
             "queryStringParameters": query,
+            "headers": {k.lower(): v for k, v in self.headers.items()},
+            "body": raw_body,
             "requestContext": {"http": {"method": method}},
         }
         resp = handler(event, None)
@@ -42,6 +50,9 @@ class LambdaAdapterHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:  # noqa: N802
         self._dispatch("GET")
+
+    def do_POST(self) -> None:  # noqa: N802
+        self._dispatch("POST")
 
     def do_OPTIONS(self) -> None:  # noqa: N802
         self._dispatch("OPTIONS")

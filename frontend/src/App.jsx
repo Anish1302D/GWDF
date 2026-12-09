@@ -1,5 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Droplets, Map as MapIcon, BarChart3, Scale, Info, RefreshCw, Globe, ChevronDown } from "lucide-react";
+import {
+  Droplets,
+  Map as MapIcon,
+  BarChart3,
+  Scale,
+  ClipboardList,
+  Info,
+  RefreshCw,
+  Globe,
+  ChevronDown,
+  WifiOff,
+} from "lucide-react";
 import {
   clearApiCache,
   fetchBlocks,
@@ -11,6 +22,8 @@ import {
   fetchRankings,
   fetchStateBlocksGeoJson,
   fetchStatesSummary,
+  isUsingFallbackCache,
+  subscribeFallbackStatus,
 } from "./api/wellcastApi";
 import {
   formatMessage,
@@ -31,6 +44,8 @@ import ForecastExplainabilityCard from "./components/ForecastExplainabilityCard"
 import CropAdvisor from "./components/CropAdvisor";
 import WellAndRechargeSimulator from "./components/WellAndRechargeSimulator";
 import WhatsAppBulletinCard from "./components/WhatsAppBulletinCard";
+import CommunityWellReportCard from "./components/CommunityWellReportCard";
+import ActionModeView from "./components/ActionModeView";
 import CompareView from "./components/CompareView";
 import PlannerView from "./components/PlannerView";
 import DataLimitationsModal from "./components/DataLimitationsModal";
@@ -45,7 +60,7 @@ function gradeFromScore(score) {
 
 export default function App() {
   const [lang, setLang] = useState(() => getInitialLanguage());
-  const [activeTab, setActiveTab] = useState("farmer"); // "farmer" | "compare" | "planner"
+  const [activeTab, setActiveTab] = useState("farmer"); // "farmer" | "action" | "compare" | "planner"
   const [scenario, setScenario] = useState("normal");
   const [heatStress, setHeatStress] = useState(false);
 
@@ -68,10 +83,13 @@ export default function App() {
   const [loadingInit, setLoadingInit] = useState(true);
   const [locating, setLocating] = useState(false);
   const [apiError, setApiError] = useState(null);
+  const [fallbackActive, setFallbackActive] = useState(() => isUsingFallbackCache());
   const [limitsOpen, setLimitsOpen] = useState(false);
 
   const t = useMemo(() => getDictionary(lang), [lang]);
   const langMeta = useMemo(() => getLanguageMeta(lang), [lang]);
+
+  useEffect(() => subscribeFallbackStatus(setFallbackActive), []);
 
   useEffect(() => {
     persistLanguage(lang);
@@ -129,15 +147,19 @@ export default function App() {
       const [meta, stDoc, indiaGj, mhBlocks] = await Promise.all([
         fetchHealth(),
         fetchStatesSummary("normal"),
-        fetchIndiaStatesGeoJson(),
+        fetchIndiaStatesGeoJson().catch(() => null),
         fetchBlocks("MH", "normal"),
       ]);
       setHealthMeta(meta);
       setStatesSummary(stDoc.states || []);
-      setIndiaStatesGeoJson(indiaGj);
+      if (indiaGj) setIndiaStatesGeoJson(indiaGj);
 
       const mhList = mhBlocks.blocks || [];
+      setBlocks((prev) => (prev.length > 0 ? prev : mhList));
+      // Prefer a block with a current 2025 observation (forecasting 2026-pre-monsoon) on initial load
       const seed =
+        mhList.find((b) => b.block_id === "MH-NAG-002") ||
+        mhList.find((b) => (b.current_obs_date || "") >= "2025-01-01") ||
         mhList.find((b) => b.block_name.toLowerCase() === "baramati") ||
         mhList.find((b) => b.risk_class === "Critical") ||
         mhList[0];
@@ -167,20 +189,30 @@ export default function App() {
     };
   }, [scenario]);
 
+  // Load state blocks GeoJSON & block list when user drills into a state OR opens Action Mode
   useEffect(() => {
-    if (selectedStateCode === "ALL") return;
+    const targetSt =
+      selectedStateCode !== "ALL"
+        ? selectedStateCode
+        : activeTab === "action"
+        ? (selectedBlockId ? selectedBlockId.slice(0, 2) : "MH")
+        : "ALL";
+    if (targetSt === "ALL") return;
     let cancelled = false;
     Promise.all([
-      fetchStateBlocksGeoJson(selectedStateCode),
-      fetchBlocks(selectedStateCode, scenario),
+      selectedStateCode !== "ALL" ? fetchStateBlocksGeoJson(targetSt).catch(() => null) : Promise.resolve(null),
+      fetchBlocks(targetSt, scenario),
     ])
       .then(([gj, blkDoc]) => {
         if (cancelled) return;
-        setStateBlocksGeoJson(gj);
+        if (gj) setStateBlocksGeoJson(gj);
         const list = blkDoc.blocks || [];
         setBlocks(list);
-        if (list.length > 0 && !selectedBlockId.startsWith(selectedStateCode + "-")) {
-          const pick = list.find((b) => b.risk_class !== "Insufficient Data") || list[0];
+        if (list.length > 0 && !selectedBlockId.startsWith(targetSt + "-")) {
+          const pick =
+            list.find((b) => (b.current_obs_date || "") >= "2025-01-01" && b.risk_class !== "Insufficient Data") ||
+            list.find((b) => b.risk_class !== "Insufficient Data") ||
+            list[0];
           if (pick) setSelectedBlockId(pick.block_id);
         }
       })
@@ -190,7 +222,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [selectedStateCode, scenario]);
+  }, [selectedStateCode, scenario, activeTab]);
 
   useEffect(() => {
     if (!selectedBlockId) return;
@@ -276,6 +308,13 @@ export default function App() {
     setActiveTab("farmer");
   }, []);
 
+  const modelRefreshDay = (
+    effectiveForecast?.model_refreshed_at ||
+    healthMeta?.model_refreshed_at ||
+    healthMeta?.generated_at ||
+    ""
+  ).slice(0, 10) || "2026-12-09";
+
   return (
     <div className="app-shell">
       <header className="topbar no-print">
@@ -300,6 +339,16 @@ export default function App() {
             >
               <MapIcon size={15} aria-hidden="true" />
               <span>{t.farmerView}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "action"}
+              className={`tab-btn ${activeTab === "action" ? "active" : ""}`}
+              onClick={() => setActiveTab("action")}
+            >
+              <ClipboardList size={15} aria-hidden="true" />
+              <span>{t.actionView || "Action Mode"}</span>
             </button>
             <button
               type="button"
@@ -353,6 +402,32 @@ export default function App() {
       </header>
 
       <main className="main-container">
+        {fallbackActive && (
+          <div className="fallback-cache-banner card no-print" role="status">
+            <div className="scenario-title-row">
+              <WifiOff size={17} />
+              <span>
+                <strong>
+                  {t.provenance?.cachedTitle || "Cached Demo Snapshot Active:"}
+                </strong>{" "}
+                {t.provenance?.cachedBody ||
+                  "Live API timed out or is offline; serving verified cached forecasts so your workspace stays fully interactive."}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="btn-action-compact"
+              onClick={() => {
+                clearApiCache();
+                loadInitialData();
+              }}
+            >
+              <RefreshCw size={14} />
+              <span>{t.provenance?.retryLive || "Retry Live API"}</span>
+            </button>
+          </div>
+        )}
+
         {apiError && (
           <div className="error-banner card no-print" role="alert">
             <div>
@@ -375,6 +450,21 @@ export default function App() {
 
         {loadingInit ? (
           <div className="loading-card card">{t.loadingInit}</div>
+        ) : activeTab === "action" ? (
+          <ActionModeView
+            statesList={sortedStatesForDropdown}
+            selectedStateCode={selectedStateCode}
+            onSelectState={handleSelectState}
+            blocks={blocks}
+            selectedBlockId={selectedBlockId}
+            onSelectBlock={setSelectedBlockId}
+            forecast={effectiveForecast}
+            scenario={scenario}
+            onChangeScenario={setScenario}
+            healthMeta={healthMeta}
+            lang={lang}
+            t={t}
+          />
         ) : activeTab === "planner" ? (
           <PlannerView
             statesSummary={statesSummary}
@@ -429,6 +519,7 @@ export default function App() {
                   t={t}
                 />
                 <WellAndRechargeSimulator forecast={effectiveForecast} t={t} />
+                <CommunityWellReportCard forecast={effectiveForecast} t={t} />
                 <WhatsAppBulletinCard forecast={effectiveForecast} lang={lang} t={t} />
               </div>
 
@@ -455,35 +546,63 @@ export default function App() {
                         <p>{t.errors.insufficientBody}</p>
                       </div>
                     ) : (
-                      <div className="metrics-strip">
-                        <div className="metric-box">
-                          <span className="metric-label">{t.forecastCard.predictedDepth}</span>
-                          <strong className="metric-main">
-                            {effectiveForecast.predicted_depth_mbgl?.toFixed(2)} m
-                          </strong>
-                          <span className="metric-sub">{t.forecastCard.mbglUnit}</span>
+                      <>
+                        <div className="metrics-strip">
+                          <div className="metric-box">
+                            <span className="metric-label">{t.forecastCard.predictedDepth}</span>
+                            <strong className="metric-main">
+                              {effectiveForecast.predicted_depth_mbgl?.toFixed(2)} m
+                            </strong>
+                            <span className="metric-sub">{t.forecastCard.mbglUnit}</span>
+                          </div>
+
+                          <div className="metric-box">
+                            <span className="metric-label">{t.forecastCard.confidenceBand}</span>
+                            <strong className="metric-secondary">
+                              {effectiveForecast.lower_bound?.toFixed(1)} – {effectiveForecast.upper_bound?.toFixed(1)} m
+                            </strong>
+                            <span className="metric-sub">
+                              Target: {effectiveForecast.forecast_season}
+                            </span>
+                          </div>
+
+                          <div className="metric-box">
+                            <span className="metric-label">{t.forecastCard.currentDepth}</span>
+                            <strong className="metric-secondary">
+                              {effectiveForecast.current_depth_mbgl?.toFixed(2)} m
+                            </strong>
+                            <span className="metric-sub">
+                              {t.forecastCard.yoyChange}:{" "}
+                              {effectiveForecast.predicted_yoy_change_mbgl > 0 ? "+" : ""}
+                              {effectiveForecast.predicted_yoy_change_mbgl?.toFixed(2)} m
+                            </span>
+                          </div>
                         </div>
 
-                        <div className="metric-box">
-                          <span className="metric-label">{t.forecastCard.confidenceBand}</span>
-                          <strong className="metric-secondary">
-                            {effectiveForecast.lower_bound?.toFixed(1)} – {effectiveForecast.upper_bound?.toFixed(1)} m
-                          </strong>
-                          <span className="metric-sub">{effectiveForecast.forecast_season}</span>
-                        </div>
-
-                        <div className="metric-box">
-                          <span className="metric-label">{t.forecastCard.currentDepth}</span>
-                          <strong className="metric-secondary">
-                            {effectiveForecast.current_depth_mbgl?.toFixed(2)} m
-                          </strong>
-                          <span className="metric-sub">
-                            {t.forecastCard.yoyChange}:{" "}
-                            {effectiveForecast.predicted_yoy_change_mbgl > 0 ? "+" : ""}
-                            {effectiveForecast.predicted_yoy_change_mbgl?.toFixed(2)} m
+                        <div className="provenance-timestamps-bar">
+                          <span>
+                            {t.provenance?.latestObs || "Latest Well Observation"}:{" "}
+                            <strong>{effectiveForecast.current_obs_date || "—"}</strong>
                           </span>
+                          <span>
+                            {t.provenance?.targetSeason || "Target Forecast Season"}:{" "}
+                            <strong>{effectiveForecast.forecast_season}</strong>
+                          </span>
+                          <span>
+                            {t.provenance?.modelRefreshed || "Model Refreshed"}:{" "}
+                            <strong>{modelRefreshDay}</strong>
+                          </span>
+                          {effectiveForecast.is_historical_snapshot ? (
+                            <span className="snapshot-badge snapshot-archive">
+                              {t.provenance?.archiveBadge || "Historical NWIC Archive Snapshot"}
+                            </span>
+                          ) : (
+                            <span className="snapshot-badge snapshot-current">
+                              {t.provenance?.currentBadge || "Current 2025–26 Monitoring Feed"}
+                            </span>
+                          )}
                         </div>
-                      </div>
+                      </>
                     )}
                   </div>
                 )}
@@ -503,7 +622,7 @@ export default function App() {
         <span>
           {formatMessage(t.footerSummary, {
             states: healthMeta?.states_indexed || 35,
-            blocks: (healthMeta?.blocks_indexed || 5795).toLocaleString(),
+            blocks: (healthMeta?.blocks_indexed || 5794).toLocaleString(),
           })}
         </span>
         <button type="button" className="footer-link-btn" onClick={() => setLimitsOpen(true)}>

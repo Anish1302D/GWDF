@@ -249,7 +249,6 @@ def main() -> None:
     infer_df["next_season_label"] = [
         _next_season_label(d, s) for d, s in zip(infer_df["obs_date_str"], infer_df["season"])
     ]
-    dominant_forecast_season = str(infer_df["next_season_label"].mode().iloc[0])
 
     # Eligible blocks across India: >= 4 seasonal observations and latest obs >= 2021
     infer_df["latest_year"] = infer_df["obs_date_str"].str.slice(0, 4).astype(int)
@@ -258,6 +257,12 @@ def main() -> None:
         .copy()
         .reset_index(drop=True)
     )
+    latest_obs_date = str(eligible_df["obs_date_str"].max())
+    earliest_active_obs_date = str(eligible_df["obs_date_str"].min())
+    latest_subset = eligible_df[eligible_df["obs_date_str"] == latest_obs_date]
+    dominant_forecast_season = str(latest_subset["next_season_label"].mode().iloc[0])
+    current_feed_blocks_n = int((eligible_df["latest_year"] >= 2025).sum())
+    archive_blocks_n = int((eligible_df["latest_year"] < 2025).sum())
 
     scenario_predictions: dict[str, dict[str, dict[str, Any]]] = {}
     s_codes = eligible_df["season_code"].to_numpy()
@@ -297,11 +302,16 @@ def main() -> None:
             rec_max = getattr(row, "record_deepest_mbgl", None)
             tmax = getattr(row, "peak_temp_max_6m_c", None)
 
+            obs_str = str(row.obs_date)
+            is_hist_snap = int(obs_str[:4]) < 2025
             scen_map[row.block_id] = {
                 "scenario": scen_key,
                 "rainfall_pct_of_normal": rain_pct,
-                "forecast_season": _next_season_label(str(row.obs_date), str(row.season)),
-                "current_obs_date": str(row.obs_date),
+                "forecast_season": _next_season_label(obs_str, str(row.season)),
+                "current_obs_date": obs_str,
+                "is_historical_snapshot": is_hist_snap,
+                "snapshot_type": "historical_nwic_archive" if is_hist_snap else "current_2025_2026_feed",
+                "model_refreshed_at": generated_ts,
                 "current_depth_mbgl": round(float(row.depth_mbgl), 2),
                 "predicted_depth_mbgl": float(p50[idx]),
                 "lower_bound": float(low[idx]),
@@ -379,6 +389,9 @@ def main() -> None:
                         "rainfall_pct_of_normal": rain_pct,
                         "forecast_season": dominant_forecast_season,
                         "current_obs_date": None,
+                        "is_historical_snapshot": False,
+                        "snapshot_type": "insufficient_monitoring_history",
+                        "model_refreshed_at": generated_ts,
                         "current_depth_mbgl": None,
                         "predicted_depth_mbgl": None,
                         "lower_bound": None,
@@ -421,6 +434,9 @@ def main() -> None:
                         "rainfall_pct_of_normal": rain_pct,
                         "forecast_season": pred_info["forecast_season"],
                         "current_obs_date": pred_info["current_obs_date"],
+                        "is_historical_snapshot": pred_info["is_historical_snapshot"],
+                        "snapshot_type": pred_info["snapshot_type"],
+                        "model_refreshed_at": pred_info["model_refreshed_at"],
                         "current_depth_mbgl": pred_info["current_depth_mbgl"],
                         "predicted_depth_mbgl": pred_info["predicted_depth_mbgl"],
                         "lower_bound": pred_info["lower_bound"],
@@ -474,6 +490,9 @@ def main() -> None:
                     "block_name": b.block_name,
                     "lat": float(b.lat),
                     "lon": float(b.lon),
+                    "current_obs_date": payload["current_obs_date"],
+                    "forecast_season": payload["forecast_season"],
+                    "is_historical_snapshot": payload["is_historical_snapshot"],
                     "current_depth_mbgl": payload["current_depth_mbgl"],
                     "predicted_depth_mbgl": payload["predicted_depth_mbgl"],
                     "lower_bound": payload["lower_bound"],
@@ -693,9 +712,18 @@ def main() -> None:
 
     meta_doc = {
         "scope": "All-India v4 Multi-Modal & Multi-Agency (2005-2026)",
+        "aws_region": "ap-southeast-2",
         "model_version": model_version,
         "serving_strategy": metrics.get("active_serving_strategy"),
         "forecast_season": dominant_forecast_season,
+        "latest_observation_date": latest_obs_date,
+        "earliest_active_observation_date": earliest_active_obs_date,
+        "current_feed_blocks_2025_plus": current_feed_blocks_n,
+        "historical_archive_blocks_2021_2024": archive_blocks_n,
+        "archive_snapshot_note": (
+            "Blocks with 2025 monitoring readings forecast 2026 seasons; blocks whose latest published "
+            "NWIC agency archive ends in 2021-2024 are explicitly labelled Historical NWIC Archive Snapshot."
+        ),
         "states_indexed": int(blocks_df["state_code"].nunique()),
         "blocks_indexed": int(len(blocks_df)),
         "blocks_forecasted": int(len(eligible_df)),
@@ -707,6 +735,7 @@ def main() -> None:
         "mean_interval_width_mbgl": metrics["holdout_evaluation"]["mean_interval_width_mbgl"],
         "ablation_holdout": metrics.get("ablation_holdout", {}),
         "scenario_mean_predicted_depth_mbgl": means,
+        "model_refreshed_at": generated_ts,
         "generated_at": generated_ts,
     }
     (api_dir / "meta.json").write_text(json.dumps(meta_doc, indent=2), encoding="utf-8")

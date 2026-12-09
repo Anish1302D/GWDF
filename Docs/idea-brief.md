@@ -29,7 +29,7 @@ India is the world's largest extractor of groundwater, supplying the majority of
 
 | Target User | Pain Point Solved | What WellCast Delivers |
 |---|---|---|
-| **Farmers & Rural Communities** | Uncertainty over seasonal water availability, borewell dry-out risk, and crop selection | All-India interactive map, **Safe / Watch / Critical** rating, **20-Year Aquifer Health Scorecard (`A–F`)**, **Crop Suitability Matrix**, **Borewell Dry-Out & Rainwater Recharge Simulator**, **WhatsApp Bulletin**, and support for **English + all 22 Constitutional Indian Languages** |
+| **Farmers & Gram Panchayats** | Uncertainty over seasonal water availability, borewell dry-out risk, and village crop/recharge budgeting | **Action Mode — Panchayat Water Budget & Action Planner** (1-page printable PDF + WhatsApp plan), **Report Today's Well Level (`Community Reported`)**, All-India map, **Safe / Watch / Critical** rating, **20-Year Scorecard (`A–F`)**, **Crop Matrix**, **Borewell & Recharge Simulators**, and **English + all 22 Constitutional Indian Languages** |
 | **Block & District Water Planners** | Difficulty prioritizing limited water tankers, check dams, and micro-irrigation subsidies | National & State **Priority Ranking Dashboards**, **3-Mode Choropleth Map** (*Risk Class / Depth / 5-Yr Velocity*), **Cross-India 3-Block Compare Studio**, CSV export, and **-10% / -20% / -30% Drought + +1.5°C Heatwave Stress Testing** |
 | **NGOs & Researchers** | High friction cleaning & joining multi-decade hydrology and satellite records | Open, reproducible pipeline over **`3.47M`** official well readings (`2005–2026`) + **`1.46M`** NASA satellite soil-moisture/climate rows, **Explainable AI (`XAI`) drivers**, CQR `P10–P90` bounds, and strict zero-fabricated-data integrity |
 
