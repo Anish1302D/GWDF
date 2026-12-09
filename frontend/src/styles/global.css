@@ -1406,3 +1406,561 @@ body {
   white-space: pre-wrap;
   color: #1e293b;
 }
+
+
+/* === Round 2: Provenance Timestamps, Offline Fallback, Community Reports & Action Mode === */
+.fallback-cache-banner {
+  border-color: #fcd34d;
+  background: #fffbeb;
+  color: #78350f;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.84rem;
+}
+
+.provenance-timestamps-bar {
+  margin-top: 0.75rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.snapshot-badge {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 0.18rem 0.55rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.snapshot-current {
+  background: #dcfce7;
+  color: #14532d;
+  border: 1px solid #86efac;
+}
+
+.snapshot-archive {
+  background: #fef3c7;
+  color: #78350f;
+  border: 1px solid #fcd34d;
+}
+
+/* Community Well-Level Report Card */
+.community-pill {
+  background: #e0e7ff;
+  color: #3730a3;
+  border: 1px solid #c7d2fe;
+  border-radius: 999px;
+  padding: 0.22rem 0.65rem;
+  font-size: 0.74rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.community-pill-sm {
+  background: #eef2ff;
+  color: #3730a3;
+  border: 1px solid #c7d2fe;
+  border-radius: 999px;
+  padding: 0.12rem 0.48rem;
+  font-size: 0.69rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.community-guardrail-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 0.5rem 0.65rem;
+  font-size: 0.77rem;
+  color: #334155;
+  margin-bottom: 0.75rem;
+}
+
+.community-guard-icon {
+  color: #4f46e5;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.community-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.65rem;
+  margin-bottom: 0.65rem;
+}
+
+.community-note-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.65rem;
+}
+
+.community-status-banner {
+  margin-top: 0.65rem;
+  padding: 0.5rem 0.65rem;
+  border-radius: 8px;
+  font-size: 0.79rem;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.status-ok {
+  background: #f0fdf4;
+  color: #14532d;
+  border: 1px solid #86efac;
+}
+
+.status-err {
+  background: #fef2f2;
+  color: #7f1d1d;
+  border: 1px solid #fca5a5;
+}
+
+.community-list-box {
+  margin-top: 0.8rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--border);
+}
+
+.community-list-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.4rem;
+  font-size: 0.8rem;
+  margin-bottom: 0.45rem;
+}
+
+.community-items {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.community-item-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.5rem;
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.45rem 0.6rem;
+  font-size: 0.8rem;
+}
+
+.community-item-note {
+  font-size: 0.74rem;
+  color: #475569;
+  font-style: italic;
+  margin-top: 0.15rem;
+}
+
+/* Action Mode — Panchayat Water Budget & Action Planner */
+.action-mode-section {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.action-scale-presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.action-block-bar {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr 1.15fr;
+  gap: 0.85rem;
+  align-items: end;
+}
+
+.action-risk-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.65rem;
+  margin-bottom: 0.75rem;
+}
+
+.action-risk-top h3 {
+  margin: 0.15rem 0 0;
+  font-size: 1.15rem;
+}
+
+.action-badges-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.action-context-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.7rem;
+}
+
+.action-main-grid {
+  display: grid;
+  grid-template-columns: 0.95fr 1.15fr;
+  gap: 1rem;
+  align-items: start;
+}
+
+.action-inputs-col,
+.action-results-col {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.action-inputs-col h3,
+.action-results-col h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.crop-mix-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.crop-mix-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.45rem 0.6rem;
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.crop-mix-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.4rem;
+  font-size: 0.82rem;
+}
+
+.crop-mix-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.crop-mix-controls input[type="range"] {
+  flex: 1;
+  accent-color: var(--primary);
+}
+
+.crop-pct-num {
+  width: 62px !important;
+  min-height: 32px !important;
+  padding: 0.2rem 0.4rem !important;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  font-size: 0.82rem;
+  text-align: right;
+}
+
+.interventions-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.intervention-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #f8fafc;
+}
+
+.intervention-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  font-size: 0.83rem;
+  cursor: pointer;
+}
+
+.intervention-check span {
+  display: flex;
+  flex-direction: column;
+}
+
+.intervention-qty {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.76rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.intervention-qty input {
+  width: 72px;
+  min-height: 34px;
+  padding: 0.25rem 0.45rem;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  font-size: 0.83rem;
+  text-align: right;
+}
+
+.feasibility-banner {
+  border-width: 2px;
+}
+
+.feas-safe {
+  border-color: #86efac;
+  background: #f0fdf4;
+  color: #14532d;
+}
+
+.feas-watch {
+  border-color: #fcd34d;
+  background: #fffbeb;
+  color: #78350f;
+}
+
+.feas-critical {
+  border-color: #fca5a5;
+  background: #fef2f2;
+  color: #7f1d1d;
+}
+
+.feas-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin-bottom: 0.75rem;
+}
+
+.feas-head strong {
+  font-size: 1.02rem;
+}
+
+.feas-head p {
+  margin: 0.2rem 0 0;
+  font-size: 0.84rem;
+}
+
+.impact-dual-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.65rem;
+}
+
+.impact-stat-box {
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  border-radius: 8px;
+  padding: 0.55rem 0.65rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  color: #0f172a;
+}
+
+.impact-stat-box strong {
+  font-size: 1.05rem;
+}
+
+.equation-formula-bar {
+  margin: 0.55rem 0 0.75rem;
+  padding: 0.5rem 0.7rem;
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+  border-radius: 8px;
+  font-size: 0.8rem;
+  color: #0c4a6e;
+  overflow-x: auto;
+}
+
+.budget-total-row td {
+  background: #f8fafc;
+  border-top: 2px solid #cbd5e1;
+}
+
+.top-actions-list,
+.crop-shifts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.top-action-card {
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--primary);
+  border-radius: 8px;
+  background: #f8fafc;
+}
+
+.top-action-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.86rem;
+}
+
+.action-rank-badge {
+  background: #0c4a6e;
+  color: #ffffff;
+  font-size: 0.73rem;
+  font-weight: 800;
+  padding: 0.15rem 0.45rem;
+  border-radius: 6px;
+}
+
+.action-impact-pill {
+  margin-left: auto;
+  background: #dcfce7;
+  color: #14532d;
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.18rem 0.5rem;
+  border-radius: 999px;
+}
+
+.crop-shift-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.65rem;
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 0.83rem;
+}
+
+.active-scen-row td {
+  background: #f0f9ff;
+}
+
+.planning-disclaimer {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 0.65rem 0.75rem;
+  font-size: 0.8rem;
+  color: #334155;
+  margin-bottom: 0.8rem;
+}
+
+.planning-disclaimer p {
+  margin: 0;
+}
+
+.btn-generate-plan {
+  width: 100%;
+  justify-content: center;
+  padding: 0.75rem 1rem;
+  font-size: 0.95rem;
+}
+
+.generated-plan-sheet {
+  border: 2px solid #0284c7;
+}
+
+.print-sheet-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding-bottom: 0.6rem;
+  border-bottom: 2px solid #0c4a6e;
+  margin-bottom: 0.75rem;
+}
+
+.print-sheet-header h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.print-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+.print-box {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.6rem 0.75rem;
+  font-size: 0.84rem;
+}
+
+.print-box h4 {
+  margin: 0 0 0.35rem;
+  color: #0c4a6e;
+  font-size: 0.88rem;
+}
+
+.print-box ul {
+  margin: 0;
+  padding-left: 1.15rem;
+}
+
+.print-box li {
+  margin-bottom: 0.25rem;
+}
+
+.print-assumptions-foot {
+  margin-top: 0.65rem;
+  padding-top: 0.5rem;
+  border-top: 1px dashed #94a3b8;
+  font-size: 0.75rem;
+  color: #475569;
+}
+
+@media (max-width: 1024px) {
+  .action-main-grid,
+  .action-block-bar,
+  .action-context-kpis,
+  .impact-dual-grid,
+  .print-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .community-form-grid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -22,11 +22,12 @@ WellCast implements a **serverless, zero-idle-compute AWS lakehouse and precompu
 |---|---|---|
 | **Amazon S3** | Private Data Lake (`wellcast-data-959053115998`: `raw/`, `curated/`, `models/`, `forecasts/`, `api/`, `athena-results/`) + Private Web bucket (`wellcast-web-959053115998`) | Durable Apache Parquet-native storage with zero idle database cost |
 | **Amazon Athena** | Serverless Trino SQL over S3 (`wellcast.forecasts`, `wellcast.block`) for ad-hoc analytics, zero-leakage feature SQL (`sql/02_features.sql`), and national Top-10 risk queries | Pay-per-query SQL directly on Snappy Parquet with zero servers to keep alive |
-| **AWS Lambda** | Python 3.12 function (`wellcast-api`, `256 MB`) serving state-sharded S3 `api/` JSONs across 7 routes with a 5-minute in-memory TTL cache | Sub-15 ms warm latency, automatic scaling, and Free Tier friendly |
-| **Amazon API Gateway** | HTTP API v2 (`wellcast-http-api`, ID `5u9mcpa8vk`) routing `ANY /{proxy+}` + CORS to `wellcast-api` | ~70% lower cost and lower latency than REST API v1 |
-| **Amazon CloudFront** | Global HTTPS CDN (`E1PSBF4RXSN2MC`, `d3h5de8dszpl4v.cloudfront.net`) serving the React + Leaflet + MapTiler SPA from private S3 via **Origin Access Control (OAC)** | Fast mobile 4G asset delivery over HTTPS while keeping S3 buckets 100% private |
-| **Amazon SageMaker Compatible ML Engine** | Script-mode training pipeline (`ml/train.py`, packaged at `s3://.../models/code/sourcedir.tar.gz`) training the 6-artifact Stacked Ensemble | Reproducible batch training with **zero persistent hosted ML endpoints** (saving \$40–\$150+/month) |
-| **AWS IAM & Cost Guardrails** | Scoped least-privilege `WellCastReadApiJson` policy (`s3:GetObject` on `api/*` only) + AWS Free Plan automatic spend cap | Enforces least privilege and zero risk of surprise charges |
+| **AWS Lambda** | Python 3.12 function (`wellcast-api`, `256 MB`) serving state-sharded S3 `api/` JSONs across 8 routes (including `GET/POST /blocks/{id}/reports` for `Community Reported` readings) with a 5-minute in-memory TTL cache | Sub-15 ms warm latency, automatic scaling, and Free Tier friendly |
+| **Amazon API Gateway** | HTTP API v2 (`wellcast-http-api`, ID `5u9mcpa8vk`) routing `ANY /{proxy+}` + CORS (`GET, POST, OPTIONS`) to `wellcast-api` | ~70% lower cost and lower latency than REST API v1 |
+| **Amazon CloudFront** | Global HTTPS CDN (`E1PSBF4RXSN2MC`, `d3h5de8dszpl4v.cloudfront.net`) serving the React + Leaflet + MapTiler SPA (with **Action Mode**, **Offline Cached Fallback**, and **23 languages**) from private S3 via **Origin Access Control (OAC)** | Fast mobile 4G asset delivery over HTTPS while keeping S3 buckets 100% private |
+| **AWS IAM & CloudWatch Logs** | Scoped least-privilege `WellCastReadApiJson` policy (`s3:GetObject` on `api/*` only) + Lambda CloudWatch execution logs + AWS Free Plan spend cap | Enforces least privilege and zero risk of surprise charges |
+
+> **Honest Scope Note:** Model training (`ml/train.py`) and 4-scenario batch scoring (`ml/make_forecasts.py`) run as a reproducible offline batch pipeline (with a SageMaker script-mode entry point included for optional cloud retraining). **QuickSight, EventBridge, Glue Crawler, and persistent SageMaker endpoints are NOT deployed** — keeping monthly cloud spend under **\$1.00 USD**.
 
 ---
 

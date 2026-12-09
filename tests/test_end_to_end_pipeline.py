@@ -61,10 +61,15 @@ def test_pan_india_scenarios_and_lambda_routes(monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setenv("LOCAL_API_DIR", str(PROCESSED / "api"))
     clear_cache()
 
-    # 1. Health check
+    # 1. Health check & separated provenance metadata
     h = json.loads(handler({"rawPath": "/health"})["body"])
-    assert h["states_indexed"] >= 30
+    assert h["states_indexed"] == 35
+    assert h["blocks_indexed"] == 5794
     assert h["blocks_forecasted"] >= 3500
+    assert h["region"] == "ap-southeast-2"
+    assert h["forecast_season"] == "2026-pre-monsoon"
+    assert h["latest_observation_date"] == "2025-11-01"
+    assert h["model_refreshed_at"] is not None
 
     # 2. National states summary
     st_res = handler({"rawPath": "/states", "queryStringParameters": {"scenario": "normal"}})

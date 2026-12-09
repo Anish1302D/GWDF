@@ -208,3 +208,60 @@ def test_cors_options_preflight(mock_api_dir: Path) -> None:
     resp = handler({"rawPath": "/blocks", "requestContext": {"http": {"method": "OPTIONS"}}})
     assert resp["statusCode"] == 204
     assert "GET" in resp["headers"]["Access-Control-Allow-Methods"]
+    assert "POST" in resp["headers"]["Access-Control-Allow-Methods"]
+
+
+def test_community_well_level_reports_never_modify_official_forecast(mock_api_dir: Path) -> None:
+    # 1. Baseline official forecast before community report
+    before = json.loads(
+        handler({"rawPath": "/blocks/MH-PUN-001/forecast", "queryStringParameters": {"scenario": "normal"}})["body"]
+    )
+
+    # 2. Submit valid anonymous community reading in feet (40 ft -> 12.19 m bgl)
+    post_resp = handler(
+        {
+            "rawPath": "/blocks/MH-PUN-001/reports",
+            "requestContext": {"http": {"method": "POST"}},
+            "body": json.dumps(
+                {
+                    "observed_date": "2026-12-01",
+                    "depth_value": 40.0,
+                    "unit": "ft",
+                    "well_type": "dug_well",
+                    "note": "Morning check near Panchayat school",
+                }
+            ),
+        }
+    )
+    assert post_resp["statusCode"] == 201
+    post_doc = json.loads(post_resp["body"])
+    assert post_doc["affects_official_forecast"] is False
+    assert post_doc["report"]["source_label"] == "Community Reported"
+    assert post_doc["report"]["depth_mbgl"] == 12.19
+
+    # 3. Verify GET /blocks/{id}/reports returns the Community Reported entry
+    get_resp = handler(
+        {"rawPath": "/blocks/MH-PUN-001/reports", "requestContext": {"http": {"method": "GET"}}}
+    )
+    assert get_resp["statusCode"] == 200
+    get_doc = json.loads(get_resp["body"])
+    assert get_doc["source_label"] == "Community Reported"
+    assert get_doc["affects_official_forecast"] is False
+    assert get_doc["count"] == 1
+    assert get_doc["reports"][0]["depth_mbgl"] == 12.19
+
+    # 4. Reject invalid submissions (future date or out-of-range depth)
+    bad_resp = handler(
+        {
+            "rawPath": "/blocks/MH-PUN-001/reports",
+            "requestContext": {"http": {"method": "POST"}},
+            "body": json.dumps({"observed_date": "2099-01-01", "depth_value": 10, "unit": "m"}),
+        }
+    )
+    assert bad_resp["statusCode"] == 400
+
+    # 5. Official forecast MUST remain 100% identical (no silent retraining or mutation)
+    after = json.loads(
+        handler({"rawPath": "/blocks/MH-PUN-001/forecast", "queryStringParameters": {"scenario": "normal"}})["body"]
+    )
+    assert before == after
