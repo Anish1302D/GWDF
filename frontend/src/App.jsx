@@ -633,8 +633,11 @@ export default function App() {
                 <AdvicePanel forecast={effectiveForecast} lang={lang} t={t} />
                 <ForecastExplainabilityCard forecast={effectiveForecast} t={t} />
                 <ForecastChart history={history} forecast={effectiveForecast} t={t} />
-                <CropAdvisor forecast={effectiveForecast} t={t} />
               </div>
+            </div>
+
+            <div className="farmer-bottom-full">
+              <CropAdvisor forecast={effectiveForecast} t={t} />
             </div>
           </>
         )}
