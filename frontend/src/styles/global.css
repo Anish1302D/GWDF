@@ -1629,15 +1629,24 @@ body {
   align-items: start;
 }
 
+.action-bottom-grid {
+  display: grid;
+  grid-template-columns: 0.98fr 1.12fr;
+  gap: 1rem;
+  align-items: start;
+}
+
 .action-inputs-col,
-.action-results-col {
+.action-results-col,
+.action-bottom-col {
   display: flex;
   flex-direction: column;
   gap: 1rem;
 }
 
 .action-inputs-col h3,
-.action-results-col h3 {
+.action-results-col h3,
+.action-bottom-col h3 {
   margin: 0;
   font-size: 1rem;
 }
@@ -1951,6 +1960,7 @@ body {
 
 @media (max-width: 1024px) {
   .action-main-grid,
+  .action-bottom-grid,
   .action-block-bar,
   .action-context-kpis,
   .impact-dual-grid,
@@ -1961,6 +1971,533 @@ body {
 
 @media (max-width: 640px) {
   .community-form-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ==========================================================================
+   Round 2+ Unique Features: Aquifer Time-Machine, Water-Tank + Voice,
+   Fair-Share Water Quota, Income-per-Drop, Scheme Matcher & QR Verification
+   ========================================================================== */
+
+.timeline-active-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: #e0f2fe;
+  color: #075985;
+  border: 1px solid #7dd3fc;
+}
+
+.timeline-bar {
+  padding: 0.7rem 0.9rem;
+  background: #f8fafc;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.timeline-top-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.timeline-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.timeline-play-btn {
+  padding: 0.36rem 0.75rem;
+  font-size: 0.8rem;
+}
+
+.timeline-year-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  padding: 0.2rem 0.65rem;
+  font-size: 0.85rem;
+}
+
+.timeline-kind-tag {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 0.1rem 0.42rem;
+  border-radius: 999px;
+  text-transform: uppercase;
+}
+
+.timeline-kind-tag.is-obs {
+  background: #e2e8f0;
+  color: #334155;
+}
+
+.timeline-kind-tag.is-forecast {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.timeline-kpis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  font-size: 0.78rem;
+  color: #334155;
+}
+
+.timeline-scrubber-row {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-top: 0.5rem;
+}
+
+.timeline-edge-lbl {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #475569;
+}
+
+.timeline-range {
+  flex: 1;
+  width: 100%;
+  accent-color: #0284c7;
+  cursor: pointer;
+}
+
+.timeline-method-note {
+  margin: 0.35rem 0 0;
+  font-size: 0.72rem;
+  color: #64748b;
+}
+
+/* Aquifer Tank Cross-Section & Voice Advisory */
+.voice-controls-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.voice-gender-toggle {
+  display: inline-flex;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  padding: 2px;
+}
+
+.voice-gender-btn {
+  border: none;
+  background: transparent;
+  color: #475569;
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 0.24rem 0.58rem;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.voice-gender-btn.active {
+  background: #ffffff;
+  color: #0369a1;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+@keyframes wellcastSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spin-icon {
+  animation: wellcastSpin 0.9s linear infinite;
+}
+
+.btn-voice {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  padding: 0.4rem 0.78rem;
+  border-radius: 999px;
+  border: 1px solid #0284c7;
+  background: #f0f9ff;
+  color: #0369a1;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease;
+  white-space: nowrap;
+}
+
+.btn-voice:hover {
+  background: #e0f2fe;
+}
+
+.btn-voice.is-speaking {
+  background: #fef2f2;
+  border-color: #dc2626;
+  color: #b91c1c;
+}
+
+.tank-layout {
+  display: grid;
+  grid-template-columns: 205px 1fr;
+  gap: 1rem;
+  margin-top: 0.75rem;
+  align-items: stretch;
+}
+
+.tank-visual-wrap {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #f8fafc;
+}
+
+.tank-ground-cap {
+  background: linear-gradient(90deg, #15803d, #16a34a);
+  color: #ffffff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-align: center;
+  padding: 0.25rem 0.4rem;
+}
+
+.tank-cylinder {
+  position: relative;
+  height: 178px;
+  background: repeating-linear-gradient(
+    180deg,
+    #f1f5f9 0px,
+    #f1f5f9 18px,
+    #e2e8f0 19px
+  );
+  overflow: hidden;
+}
+
+.tank-uncertainty-band {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: rgba(14, 165, 233, 0.16);
+  border-top: 1px dotted #0284c7;
+  border-bottom: 1px dotted #0284c7;
+  z-index: 1;
+}
+
+.tank-current-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1.5px dashed #334155;
+  z-index: 3;
+}
+
+.tank-current-line span {
+  position: absolute;
+  right: 4px;
+  top: -15px;
+  font-size: 0.65rem;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.88);
+  color: #1e293b;
+  padding: 0 4px;
+  border-radius: 4px;
+}
+
+.tank-dugwell-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px dashed #b45309;
+  z-index: 2;
+}
+
+.tank-dugwell-line span {
+  position: absolute;
+  left: 4px;
+  top: 2px;
+  font-size: 0.62rem;
+  font-weight: 600;
+  color: #92400e;
+  background: rgba(254, 243, 199, 0.9);
+  padding: 0 4px;
+  border-radius: 3px;
+}
+
+.tank-water-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  transition: height 0.45s ease;
+  z-index: 2;
+  border-top: 2px solid #bae6fd;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.tank-water-surface-label {
+  margin-top: 4px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #ffffff;
+  background: rgba(15, 23, 42, 0.45);
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.tank-bottom-scale {
+  background: #334155;
+  color: #f8fafc;
+  font-size: 0.67rem;
+  text-align: center;
+  padding: 0.2rem 0.4rem;
+}
+
+.tank-readout {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.tank-status-pill {
+  border: 1.5px solid #0284c7;
+  background: #f8fafc;
+  border-radius: 8px;
+  padding: 0.45rem 0.65rem;
+  font-size: 0.82rem;
+}
+
+.tank-kv-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.tank-kv {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+  padding-bottom: 0.3rem;
+  border-bottom: 1px dashed #e2e8f0;
+}
+
+.tank-kv span {
+  color: #475569;
+}
+
+/* Fair-Share Water Quota Card */
+.fair-controls-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.6fr;
+  gap: 0.85rem;
+  margin-top: 0.65rem;
+  align-items: start;
+}
+
+.quota-waterfall-box {
+  margin-top: 0.65rem;
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.55rem 0.7rem;
+}
+
+.quota-waterfall-labels {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.78rem;
+  margin-bottom: 0.4rem;
+}
+
+.quota-bar-track {
+  display: flex;
+  height: 11px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #e2e8f0;
+}
+
+.quota-seg.seg-env {
+  background: #64748b;
+}
+
+.quota-seg.seg-drink {
+  background: #0ea5e9;
+}
+
+.quota-seg.seg-irr {
+  background: #16a34a;
+}
+
+.quota-hh-input {
+  width: 78px;
+  padding: 0.22rem 0.4rem;
+  font-size: 0.8rem;
+}
+
+/* Income per Drop & Scheme Matcher */
+.ipd-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.65rem;
+  margin-top: 0.65rem;
+}
+
+.ipd-bar-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.ipd-mini-track {
+  flex: 1;
+  min-width: 54px;
+  height: 7px;
+  background: #e2e8f0;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.ipd-mini-fill {
+  height: 100%;
+  border-radius: 999px;
+}
+
+.scheme-matcher-box {
+  margin-top: 0.85rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+
+.scheme-matcher-box h4 {
+  margin: 0;
+  font-size: 0.92rem;
+}
+
+.scheme-cards-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.48rem;
+}
+
+.scheme-item {
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.5rem 0.65rem;
+  font-size: 0.8rem;
+}
+
+.scheme-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-bottom: 0.2rem;
+}
+
+.scheme-item-body {
+  color: #334155;
+  font-size: 0.78rem;
+}
+
+.scheme-code-badge {
+  display: inline-block;
+  background: #e0f2fe;
+  color: #075985;
+  border: 1px solid #bae6fd;
+  border-radius: 999px;
+  padding: 0.1rem 0.48rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* QR Verification & Deep-Link Banner */
+.verified-plan-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: #f0fdf4;
+  border: 1px solid #86efac;
+  color: #14532d;
+  font-size: 0.84rem;
+  padding: 0.6rem 0.85rem;
+}
+
+.qr-verify-box {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  margin-top: 0.65rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+
+.qr-svg-wrap {
+  width: 78px;
+  height: 78px;
+  flex-shrink: 0;
+  background: #ffffff;
+  padding: 3px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+}
+
+.qr-svg-wrap svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.qr-verify-meta {
+  font-size: 0.78rem;
+  color: #334155;
+}
+
+.qr-verify-meta p {
+  margin: 0.22rem 0 0;
+  font-size: 0.74rem;
+  color: #475569;
+}
+
+.verify-code-chip {
+  background: #e0f2fe;
+  color: #0c4a6e;
+  padding: 0.12rem 0.45rem;
+  border-radius: 4px;
+  font-weight: 700;
+  font-size: 0.8rem;
+}
+
+@media (max-width: 768px) {
+  .tank-layout,
+  .fair-controls-grid,
+  .ipd-kpi-strip {
     grid-template-columns: 1fr;
   }
 }

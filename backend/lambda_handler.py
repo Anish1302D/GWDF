@@ -9,6 +9,7 @@ Supports all 35 Indian States & Union Territories (`5,794` sub-districts / block
   - `GET  /blocks/{block_id}/history`            (Historical levels + monsoon rainfall)
   - `GET  /blocks/{block_id}/reports`            (List anonymous Community Reported well levels)
   - `POST /blocks/{block_id}/reports`            (Submit anonymous Community Reported well level — does NOT modify model)
+  - `POST /tts` (or `GET /tts?lang=&text=`)      (Multilingual conversational Indian neural voice advisory MP3)
   - `GET  /rankings?state=ALL|MH|PB|...&limit=`  (National or State top at-risk rankings)
 """
 
@@ -628,6 +629,34 @@ def _handle_rankings(query: dict[str, str]) -> dict[str, Any]:
     )
 
 
+def _handle_tts(method: str, query: dict[str, str], raw_body: str) -> dict[str, Any]:
+    try:
+        from backend.tts_engine import synthesize_speech_payload
+    except ImportError:
+        from tts_engine import synthesize_speech_payload  # type: ignore
+
+    payload: dict[str, Any] = {}
+    if method == "POST" and raw_body:
+        try:
+            parsed = json.loads(raw_body)
+            if isinstance(parsed, dict):
+                payload = parsed
+        except Exception:
+            return _json_response(400, {"error": "Invalid JSON body for /tts."}, no_cache=True)
+
+    text = str(payload.get("text") or query.get("text") or "").strip()
+    lang = str(payload.get("lang") or query.get("lang") or "en").strip().lower()
+    gender = str(payload.get("gender") or query.get("gender") or "female").strip().lower()
+    if not text:
+        return _json_response(400, {"error": "Missing 'text' parameter for /tts."}, no_cache=True)
+    try:
+        audio_doc = synthesize_speech_payload(text=text, lang=lang, gender=gender)
+        return _json_response(200, audio_doc, no_cache=False)
+    except Exception as exc:
+        logger.warning("TTS synthesis failed for lang=%s: %s", lang, exc)
+        return _json_response(502, {"error": "Voice synthesis temporarily unavailable."}, no_cache=True)
+
+
 def handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]:
     t0 = time.perf_counter()
     method, path, path_params, query, raw_body = _extract_request(event)
@@ -637,7 +666,12 @@ def handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]:
 
     try:
         m_reports = re.match(r"^/blocks/([^/]+)/reports$", path)
-        if m_reports:
+        if path == "/tts":
+            if method in ("GET", "POST"):
+                resp = _handle_tts(method, query, raw_body)
+            else:
+                resp = _json_response(405, {"error": f"Method {method} not allowed."})
+        elif m_reports:
             block_id = path_params.get("block_id") or path_params.get("id") or m_reports.group(1)
             if method == "GET":
                 resp = _handle_get_reports(block_id)

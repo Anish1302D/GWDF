@@ -24,6 +24,7 @@ def build_lambda_zip() -> Path:
     with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         zf.write(REPO_ROOT / "backend" / "lambda_handler.py", arcname="lambda_handler.py")
         zf.write(REPO_ROOT / "backend" / "athena_client.py", arcname="athena_client.py")
+        zf.write(REPO_ROOT / "backend" / "tts_engine.py", arcname="tts_engine.py")
     return out
 
 

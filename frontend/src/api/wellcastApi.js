@@ -346,3 +346,44 @@ export async function submitCommunityWellReport(blockId, payload) {
     reports: merged,
   };
 }
+
+const ttsAudioCache = new Map();
+
+export async function fetchNeuralVoiceAdvisory({ text, lang = "en", gender = "female" }) {
+  const cleanText = String(text || "").trim();
+  if (!cleanText) throw new Error("Empty speech text");
+  const key = `v2:${lang}:${gender}:${cleanText}`;
+  if (ttsAudioCache.has(key)) {
+    return ttsAudioCache.get(key);
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 14000);
+  try {
+    const res = await fetch(`${API_BASE}/tts`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({ text: cleanText, lang, gender }),
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      throw new Error(`TTS HTTP ${res.status}`);
+    }
+    const doc = await res.json();
+    if (!doc?.audio_base64) {
+      throw new Error("Missing audio_base64");
+    }
+    const dataUrl = `data:${doc.mime || "audio/mpeg"};base64,${doc.audio_base64}`;
+    const entry = { dataUrl, voice: doc.voice, engine: doc.engine };
+    ttsAudioCache.set(key, entry);
+    if (ttsAudioCache.size > 40) {
+      const oldest = ttsAudioCache.keys().next().value;
+      ttsAudioCache.delete(oldest);
+    }
+    return entry;
+  } finally {
+    clearTimeout(timer);
+  }
+}

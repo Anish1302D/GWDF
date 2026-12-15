@@ -11,7 +11,10 @@ import {
   Droplets,
   ShieldAlert,
   FileCheck2,
+  Link2,
+  ShieldCheck,
 } from "lucide-react";
+import qrcode from "qrcode-generator";
 import {
   ACTION_CROPS,
   DEFAULT_INTERVENTIONS,
@@ -20,8 +23,11 @@ import {
   evaluatePanchayatWaterBudget,
   fromHectares,
 } from "../utils/waterBudgetEngine";
+import { buildPlanUrl, planVerificationCode } from "../utils/planShare";
 import { formatMessage } from "../i18n";
 import RiskBadge from "./RiskBadge";
+import FairShareQuotaCard from "./FairShareQuotaCard";
+import IncomePerDropCard, { ACTION_SCHEME_MAP } from "./IncomePerDropCard";
 
 function fmtM3(val) {
   const sign = val < 0 ? "-" : "";
@@ -57,19 +63,44 @@ export default function ActionModeView({
   onChangeScenario,
   healthMeta,
   lang,
+  initialPlanState = null,
   t = {},
 }) {
-  const [cultivatedArea, setCultivatedArea] = useState(120);
-  const [areaUnit, setAreaUnit] = useState("ha"); // "ha" | "acres"
-  const [cropShares, setCropShares] = useState(() =>
-    Object.fromEntries(ACTION_CROPS.map((c) => [c.id, c.defaultSharePct]))
+  const [cultivatedArea, setCultivatedArea] = useState(
+    () => initialPlanState?.cultivatedArea ?? 120
   );
-  const [numBorewells, setNumBorewells] = useState(35);
-  const [pumpingLevelId, setPumpingLevelId] = useState("moderate");
-  const [interventions, setInterventions] = useState(DEFAULT_INTERVENTIONS);
+  const [areaUnit, setAreaUnit] = useState(
+    () => initialPlanState?.areaUnit || "ha"
+  ); // "ha" | "acres"
+  const [cropShares, setCropShares] = useState(() => {
+    const defaults = Object.fromEntries(ACTION_CROPS.map((c) => [c.id, c.defaultSharePct]));
+    return initialPlanState?.cropShares && Object.keys(initialPlanState.cropShares).length > 0
+      ? { ...defaults, ...initialPlanState.cropShares }
+      : defaults;
+  });
+  const [numBorewells, setNumBorewells] = useState(
+    () => initialPlanState?.numBorewells ?? 35
+  );
+  const [pumpingLevelId, setPumpingLevelId] = useState(
+    () =>
+      initialPlanState?.pumpingLevelId && PUMPING_LEVELS[initialPlanState.pumpingLevelId]
+        ? initialPlanState.pumpingLevelId
+        : "moderate"
+  );
+  const [interventions, setInterventions] = useState(() => {
+    if (!initialPlanState?.interventions) return DEFAULT_INTERVENTIONS;
+    const merged = { ...DEFAULT_INTERVENTIONS };
+    for (const k of Object.keys(DEFAULT_INTERVENTIONS)) {
+      if (initialPlanState.interventions[k]) {
+        merged[k] = { ...DEFAULT_INTERVENTIONS[k], ...initialPlanState.interventions[k] };
+      }
+    }
+    return merged;
+  });
 
-  const [planGenerated, setPlanGenerated] = useState(false);
+  const [planGenerated, setPlanGenerated] = useState(() => Boolean(initialPlanState));
   const [copiedWa, setCopiedWa] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
   const planSheetRef = useRef(null);
 
   const am = t.actionMode || {};
@@ -177,15 +208,73 @@ export default function ActionModeView({
   const unitLocalLabel =
     areaUnit === "acres" ? am.unitAcres || "Acres" : am.unitHa || "ha";
 
+  const currentPlanPayload = useMemo(
+    () => ({
+      cultivatedArea,
+      areaUnit,
+      numBorewells,
+      pumpingLevelId,
+      cropShares,
+      interventions,
+    }),
+    [cultivatedArea, areaUnit, numBorewells, pumpingLevelId, cropShares, interventions]
+  );
+
+  const verifyCode = useMemo(
+    () =>
+      planVerificationCode({
+        block: forecast?.block_id || selectedBlockId,
+        scenario,
+        plan: currentPlanPayload,
+        forecast,
+      }),
+    [forecast, selectedBlockId, scenario, currentPlanPayload]
+  );
+
+  const sharePlanUrl = useMemo(() => {
+    const base =
+      typeof window !== "undefined" && window.location?.origin
+        ? `${window.location.origin}${window.location.pathname}`
+        : "https://d3h5de8dszpl4v.cloudfront.net/";
+    return buildPlanUrl(base, {
+      block: forecast?.block_id || selectedBlockId,
+      scenario,
+      lang,
+      plan: currentPlanPayload,
+    });
+  }, [forecast?.block_id, selectedBlockId, scenario, lang, currentPlanPayload]);
+
+  const qrSvgMarkup = useMemo(() => {
+    try {
+      const qr = qrcode(0, "M");
+      qr.addData(sharePlanUrl);
+      qr.make();
+      return qr.createSvgTag({ cellSize: 2, margin: 1, scalable: true });
+    } catch {
+      return "";
+    }
+  }, [sharePlanUrl]);
+
+  const handleCopyPlanLink = async () => {
+    try {
+      await navigator.clipboard.writeText(sharePlanUrl);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2200);
+    } catch {
+      // ignore clipboard error
+    }
+  };
+
   const whatsappText = useMemo(() => {
     if (!forecast) return "";
     const topLines = budget.topThreeActions
-      .map(
-        (a) =>
-          `  ${a.rank}. ${localizeActionTitle(a)} -> ${fmtM3(a.impactM3)} (${(
-            a.impactLitres / 1e5
-          ).toFixed(1)} Lakh L)`
-      )
+      .map((a) => {
+        const schCode = ACTION_SCHEME_MAP[a.id]?.code;
+        const schSuffix = schCode ? ` [${schCode}]` : "";
+        return `  ${a.rank}. ${localizeActionTitle(a)}${schSuffix} -> ${fmtM3(a.impactM3)} (${(
+          a.impactLitres / 1e5
+        ).toFixed(1)} Lakh L)`;
+      })
       .join("\n");
 
     const riskLocal = t.riskClasses?.[forecast.risk_class] || forecast.risk_class;
@@ -227,6 +316,7 @@ export default function ActionModeView({
       `🕒 *${am.waTimestamps || "Timestamps"}:* ${snapTag} · ${
         prov.targetSeason || "Target"
       }: ${forecast.forecast_season} · ${prov.modelRefreshed || "Refresh"}: ${modelRefreshDate}`,
+      `🔐 *${am.verifyCodeLabel || "Verification Seal"}:* ${verifyCode}`,
       `ℹ️ _${
         am.waDisclaimer ||
         "Planning estimate based on public CGWB/State & NASA data; not a site-specific hydrogeological guarantee."
@@ -247,6 +337,7 @@ export default function ActionModeView({
     latestObsDate,
     modelRefreshDate,
     interventions,
+    verifyCode,
   ]);
 
   const handleGeneratePlan = () => {
@@ -268,6 +359,19 @@ export default function ActionModeView({
 
   return (
     <section className="action-mode-section" dir="auto">
+      {initialPlanState && (
+        <div className="verified-plan-banner card no-print" role="status">
+          <ShieldCheck size={17} />
+          <span>
+            <strong>{am.verifiedLinkTitle || "Verified Panchayat Plan Loaded:"}</strong>{" "}
+            {formatMessage(
+              am.verifiedLinkBody ||
+                "Inputs & forecast fingerprint ({code}) restored from QR / share link.",
+              { code: verifyCode }
+            )}
+          </span>
+        </div>
+      )}
       {/* Top Block & Context Selector */}
       <div className="card action-header-card no-print">
         <div className="section-head-split">
@@ -1061,6 +1165,13 @@ export default function ActionModeView({
               </div>
             )}
           </div>
+        </div>
+      </div>
+
+      {/* BALANCED BOTTOM TWO-COLUMN ANALYTICS & GOVERNANCE GRID */}
+      <div className="action-bottom-grid">
+        <div className="action-bottom-col">
+          <FairShareQuotaCard budget={budget} t={t} />
 
           <div className="card">
             <h3>
@@ -1145,6 +1256,14 @@ export default function ActionModeView({
             </button>
           </div>
         </div>
+
+        <div className="action-bottom-col">
+          <IncomePerDropCard
+            budget={budget}
+            localizeActionTitle={localizeActionTitle}
+            t={t}
+          />
+        </div>
       </div>
 
       {/* GENERATED ONE-PAGE PRINTABLE PANCHAYAT ACTION PLAN & LOCALIZED WHATSAPP ADVISORY */}
@@ -1165,6 +1284,14 @@ export default function ActionModeView({
               <button type="button" className="btn-primary" onClick={() => window.print()}>
                 <Printer size={15} />
                 <span>{am.printBtn || "Print / Save 1-Page PDF"}</span>
+              </button>
+              <button type="button" className="btn-action-compact" onClick={handleCopyPlanLink}>
+                {copiedLink ? <Check size={14} /> : <Link2 size={14} />}
+                <span>
+                  {copiedLink
+                    ? am.copiedLink || "Link Copied!"
+                    : am.copyLinkBtn || "Copy Verifiable Link"}
+                </span>
               </button>
               <button type="button" className="btn-action-compact" onClick={handleCopyWa}>
                 {copiedWa ? <Check size={14} /> : <Copy size={14} />}
@@ -1264,13 +1391,41 @@ export default function ActionModeView({
             <div className="print-box" style={{ marginTop: "0.65rem" }}>
               <h4>{am.printSec3 || "3. Top 3 Recommended Panchayat Actions & Crop Shifts"}</h4>
               <ol style={{ margin: "0.35rem 0", paddingLeft: "1.25rem" }}>
-                {budget.topThreeActions.map((a) => (
-                  <li key={a.id} style={{ marginBottom: "0.25rem" }}>
-                    <strong>{localizeActionTitle(a)}</strong> — <strong>{fmtM3(a.impactM3)}</strong>{" "}
-                    ({fmtLitresReadable(a.impactLitres)})
-                  </li>
-                ))}
+                {budget.topThreeActions.map((a) => {
+                  const schCode = ACTION_SCHEME_MAP[a.id]?.code;
+                  return (
+                    <li key={a.id} style={{ marginBottom: "0.25rem" }}>
+                      <strong>{localizeActionTitle(a)}</strong> —{" "}
+                      <strong>{fmtM3(a.impactM3)}</strong> ({fmtLitresReadable(a.impactLitres)})
+                      {schCode && (
+                        <span className="scheme-code-badge" style={{ marginLeft: 6 }}>
+                          {schCode}
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
               </ol>
+            </div>
+
+            <div className="qr-verify-box">
+              {qrSvgMarkup && (
+                <div
+                  className="qr-svg-wrap"
+                  aria-label={am.qrAria || "QR code linking to verifiable online Panchayat plan"}
+                  dangerouslySetInnerHTML={{ __html: qrSvgMarkup }}
+                />
+              )}
+              <div className="qr-verify-meta">
+                <div>
+                  <strong>{am.verifyCodeLabel || "Verification Seal"}:</strong>{" "}
+                  <code className="verify-code-chip">{verifyCode}</code>
+                </div>
+                <p>
+                  {am.qrVerifyDesc ||
+                    "Scan QR to reopen this exact Panchayat plan live on WellCast and verify that inputs, forecast bounds, and timestamps match this printout."}
+                </p>
+              </div>
             </div>
 
             <div className="print-assumptions-foot">

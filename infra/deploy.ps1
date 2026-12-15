@@ -5,7 +5,7 @@ param(
     [string]$CloudFrontDistId = $env:CLOUDFRONT_DIST_ID,
     [string]$LambdaName = $(if ($env:LAMBDA_FUNCTION_NAME) { $env:LAMBDA_FUNCTION_NAME } else { "wellcast-api" }),
     [string]$Profile = $(if ($env:AWS_PROFILE) { $env:AWS_PROFILE } else { "wellcast" }),
-    [string]$Region = $(if ($env:AWS_REGION) { $env:AWS_REGION } else { "ap-south-1" })
+    [string]$Region = $(if ($env:AWS_REGION) { $env:AWS_REGION } else { "ap-southeast-2" })
 )
 
 $ErrorActionPreference = "Stop"
@@ -26,6 +26,7 @@ New-Item -ItemType Directory -Force -Path $pkgDir | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $pkgDir "backend") | Out-Null
 Copy-Item "$PSScriptRoot\..\backend\lambda_handler.py" $pkgDir
 Copy-Item "$PSScriptRoot\..\backend\athena_client.py" $pkgDir
+Copy-Item "$PSScriptRoot\..\backend\tts_engine.py" $pkgDir
 Compress-Archive -Path "$pkgDir\*" -DestinationPath $zipPath
 
 aws lambda update-function-code `

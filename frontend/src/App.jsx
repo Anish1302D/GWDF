@@ -40,6 +40,7 @@ import ScenarioSlider from "./components/ScenarioSlider";
 import ForecastChart from "./components/ForecastChart";
 import AdvicePanel from "./components/AdvicePanel";
 import AquiferScorecard from "./components/AquiferScorecard";
+import AquiferTankCard from "./components/AquiferTankCard";
 import ForecastExplainabilityCard from "./components/ForecastExplainabilityCard";
 import CropAdvisor from "./components/CropAdvisor";
 import WellAndRechargeSimulator from "./components/WellAndRechargeSimulator";
@@ -49,6 +50,7 @@ import ActionModeView from "./components/ActionModeView";
 import CompareView from "./components/CompareView";
 import PlannerView from "./components/PlannerView";
 import DataLimitationsModal from "./components/DataLimitationsModal";
+import { readDeepLink } from "./utils/planShare";
 
 function gradeFromScore(score) {
   if (score <= 20) return "A";
@@ -59,20 +61,37 @@ function gradeFromScore(score) {
 }
 
 export default function App() {
-  const [lang, setLang] = useState(() => getInitialLanguage());
-  const [activeTab, setActiveTab] = useState("farmer"); // "farmer" | "action" | "compare" | "planner"
-  const [scenario, setScenario] = useState("normal");
+  const initialDeepLink = useMemo(
+    () => readDeepLink(typeof window !== "undefined" ? window.location.search : ""),
+    []
+  );
+
+  const [lang, setLang] = useState(() => {
+    if (
+      initialDeepLink.lang &&
+      LANGUAGES.some((l) => l.code === initialDeepLink.lang)
+    ) {
+      return initialDeepLink.lang;
+    }
+    return getInitialLanguage();
+  });
+  const [activeTab, setActiveTab] = useState(() => initialDeepLink.tab || "farmer"); // "farmer" | "action" | "compare" | "planner"
+  const [scenario, setScenario] = useState(() => initialDeepLink.scenario || "normal");
   const [heatStress, setHeatStress] = useState(false);
 
   const [healthMeta, setHealthMeta] = useState(null);
   const [statesSummary, setStatesSummary] = useState([]);
   const [indiaStatesGeoJson, setIndiaStatesGeoJson] = useState(null);
 
-  const [selectedStateCode, setSelectedStateCode] = useState("ALL");
+  const [selectedStateCode, setSelectedStateCode] = useState(() =>
+    initialDeepLink.block ? initialDeepLink.block.slice(0, 2) : "ALL"
+  );
   const [stateBlocksGeoJson, setStateBlocksGeoJson] = useState(null);
   const [blocks, setBlocks] = useState([]);
   const [selectedDistrict, setSelectedDistrict] = useState("");
-  const [selectedBlockId, setSelectedBlockId] = useState("");
+  const [selectedBlockId, setSelectedBlockId] = useState(
+    () => initialDeepLink.block || ""
+  );
 
   const [forecast, setForecast] = useState(null);
   const [history, setHistory] = useState(null);
@@ -183,7 +202,7 @@ export default function App() {
       .then((doc) => {
         if (!cancelled) setStatesSummary(doc.states || []);
       })
-      .catch(() => {});
+      .catch(() => { });
     return () => {
       cancelled = true;
     };
@@ -195,8 +214,8 @@ export default function App() {
       selectedStateCode !== "ALL"
         ? selectedStateCode
         : activeTab === "action"
-        ? (selectedBlockId ? selectedBlockId.slice(0, 2) : "MH")
-        : "ALL";
+          ? (selectedBlockId ? selectedBlockId.slice(0, 2) : "MH")
+          : "ALL";
     if (targetSt === "ALL") return;
     let cancelled = false;
     Promise.all([
@@ -246,7 +265,7 @@ export default function App() {
       .then((h) => {
         if (!cancelled) setHistory(h);
       })
-      .catch(() => {});
+      .catch(() => { });
     return () => {
       cancelled = true;
     };
@@ -463,6 +482,7 @@ export default function App() {
             onChangeScenario={setScenario}
             healthMeta={healthMeta}
             lang={lang}
+            initialPlanState={initialDeepLink.plan || null}
             t={t}
           />
         ) : activeTab === "planner" ? (
@@ -507,6 +527,7 @@ export default function App() {
                   blocks={blocks}
                   selectedStateCode={selectedStateCode}
                   selectedBlockId={selectedBlockId}
+                  scenario={scenario}
                   onSelectState={handleSelectState}
                   onSelectBlock={setSelectedBlockId}
                   t={t}
@@ -607,6 +628,7 @@ export default function App() {
                   </div>
                 )}
 
+                <AquiferTankCard forecast={effectiveForecast} lang={lang} t={t} />
                 <AquiferScorecard forecast={effectiveForecast} t={t} />
                 <AdvicePanel forecast={effectiveForecast} lang={lang} t={t} />
                 <ForecastExplainabilityCard forecast={effectiveForecast} t={t} />
