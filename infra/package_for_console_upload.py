@@ -25,6 +25,7 @@ def build_lambda_zip() -> Path:
         zf.write(REPO_ROOT / "backend" / "lambda_handler.py", arcname="lambda_handler.py")
         zf.write(REPO_ROOT / "backend" / "athena_client.py", arcname="athena_client.py")
         zf.write(REPO_ROOT / "backend" / "tts_engine.py", arcname="tts_engine.py")
+        zf.write(REPO_ROOT / "backend" / "edge_neural_client.py", arcname="edge_neural_client.py")
     return out
 
 

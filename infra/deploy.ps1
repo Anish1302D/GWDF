@@ -27,6 +27,7 @@ New-Item -ItemType Directory -Force -Path (Join-Path $pkgDir "backend") | Out-Nu
 Copy-Item "$PSScriptRoot\..\backend\lambda_handler.py" $pkgDir
 Copy-Item "$PSScriptRoot\..\backend\athena_client.py" $pkgDir
 Copy-Item "$PSScriptRoot\..\backend\tts_engine.py" $pkgDir
+Copy-Item "$PSScriptRoot\..\backend\edge_neural_client.py" $pkgDir
 Compress-Archive -Path "$pkgDir\*" -DestinationPath $zipPath
 
 aws lambda update-function-code `

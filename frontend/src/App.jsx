@@ -517,8 +517,35 @@ export default function App() {
               t={t}
             />
 
+            <div className="farmer-print-masthead print-only-block">
+              <div className="report-masthead-bar">
+                <div>
+                  <span className="report-eyebrow">
+                    {t.report?.farmerEyebrow || "WELLCAST INDIA v4 · OFFICIAL BLOCK GROUNDWATER & CROP ADVISORY"}
+                  </span>
+                  <h1>
+                    {effectiveForecast
+                      ? `${effectiveForecast.block_name} (${effectiveForecast.district}, ${effectiveForecast.state})`
+                      : t.appTitle}
+                  </h1>
+                  <p className="report-meta-line">
+                    {effectiveForecast?.block_id} · {t.planner?.scenarioLabel || "Scenario"}:{" "}
+                    <strong>{t.scenario?.stops?.[scenario] || scenario}</strong> ·{" "}
+                    {t.report?.generatedOn || "Generated"}: <strong>{new Date().toISOString().slice(0, 10)}</strong>
+                  </p>
+                </div>
+                {effectiveForecast && (
+                  <RiskBadge
+                    riskClass={effectiveForecast.risk_class}
+                    label={t.riskClasses?.[effectiveForecast.risk_class] || effectiveForecast.risk_class}
+                    size="md"
+                  />
+                )}
+              </div>
+            </div>
+
             <div className="farmer-grid">
-              <div className="farmer-left no-print-map-controls">
+              <div className="farmer-left no-print">
                 <MapView
                   mode={selectedStateCode === "ALL" ? "india" : "state"}
                   indiaStatesGeoJson={indiaStatesGeoJson}
@@ -638,6 +665,14 @@ export default function App() {
 
             <div className="farmer-bottom-full">
               <CropAdvisor forecast={effectiveForecast} t={t} />
+            </div>
+
+            <div className="farmer-print-footer print-only-block">
+              <p>
+                <strong>{t.actionMode?.disclaimerTitle || "Planning Estimate Disclaimer:"}</strong>{" "}
+                {t.report?.farmerFoot ||
+                  "Forecasts combine CGWB / State Groundwater Department well series (2005–2026) and NASA POWER gridded climate normals. Intended for seasonal crop & recharge advisory; verify local borehole siting with block hydrogeologists."}
+              </p>
             </div>
           </>
         )}

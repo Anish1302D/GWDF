@@ -634,5 +634,16 @@
       "recharge_pit": "Community incentive & watershed grant for borewell recharge shafts and soak pits",
       "rooftop": "Panchayat & government school rooftop rainwater harvesting tied sanitation/water allocation"
     }
+  },
+  "report": {
+    "farmerEyebrow": "WELLCAST INDIA v4 · OFFICIAL BLOCK GROUNDWATER & CROP ADVISORY",
+    "panchayatEyebrow": "WELLCAST INDIA v4 · GRAM PANCHAYAT WATER SECURITY & ACTION DOSSIER",
+    "generatedOn": "Generated",
+    "farmerFoot": "Forecasts combine CGWB / State Groundwater Department well series (2005–2026) and NASA POWER gridded climate normals. Intended for seasonal crop & recharge advisory; verify local borehole siting with block hydrogeologists.",
+    "secQuotaIncome": "4A. Fair-Share Household Water Quota",
+    "topCropsMsp": "4B. Water Productivity (₹ per 1,000 L at MSP)",
+    "signOffPrepared": "Gram Sevak / Panchayat Secretary",
+    "signOffSarpanch": "Sarpanch / Water Committee Chair",
+    "signOffOfficer": "Block Agriculture / BDO Officer"
   }
 }

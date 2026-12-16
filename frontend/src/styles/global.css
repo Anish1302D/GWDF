@@ -1184,22 +1184,274 @@ body {
   unicode-bidi: plaintext;
 }
 
-/* Printable 1-Page Farmer Advisory Sheet */
+/* Printable Executive Advisory & Panchayat Action Dossiers */
+.print-only-block {
+  display: none;
+}
+
+.chart-box {
+  height: 265px;
+  min-height: 265px;
+  width: 100%;
+  position: relative;
+  overflow: hidden;
+}
+
+.chart-box-sm {
+  height: 185px;
+  min-height: 185px;
+  width: 100%;
+  position: relative;
+  overflow: hidden;
+}
+
+.executive-report {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.report-masthead-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.7rem 0.9rem;
+  background: linear-gradient(135deg, #f0f9ff 0%, #ffffff 100%);
+  border: 1px solid #bae6fd;
+  border-top: 4px solid #0c4a6e;
+  border-radius: 8px;
+}
+
+.report-eyebrow {
+  display: block;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #0369a1;
+  text-transform: uppercase;
+  margin-bottom: 0.15rem;
+}
+
+.report-masthead-bar h1,
+.report-masthead-bar h2 {
+  margin: 0;
+  font-size: 1.12rem;
+  color: #0f172a;
+}
+
+.report-meta-line {
+  margin: 0.25rem 0 0;
+  font-size: 0.77rem;
+  color: #475569;
+}
+
+.report-kpi-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.6rem;
+}
+
+.report-kpi-box {
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  padding: 0.5rem 0.65rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.report-kpi-box span {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #475569;
+}
+
+.report-kpi-box strong {
+  font-size: 0.98rem;
+  color: #0f172a;
+}
+
+.report-kpi-box small {
+  font-size: 0.7rem;
+  color: #64748b;
+}
+
+.report-kpi-highlight {
+  background: #f0fdf4;
+  border-color: #86efac;
+}
+
+.report-section-block {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.report-sec-title {
+  margin: 0 0 0.4rem;
+  padding: 0.28rem 0.55rem;
+  background: #f1f5f9;
+  border-left: 3px solid #0284c7;
+  font-size: 0.85rem;
+  color: #0c4a6e;
+  border-radius: 0 5px 5px 0;
+}
+
+.report-meta-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem 0.85rem;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 7px;
+  font-size: 0.78rem;
+  color: #1e293b;
+}
+
+.report-table th,
+.report-table td {
+  padding: 0.4rem 0.55rem;
+  font-size: 0.78rem;
+}
+
+.report-inline-shifts {
+  margin-top: 0.45rem;
+  padding: 0.42rem 0.6rem;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 6px;
+  font-size: 0.78rem;
+  color: #14532d;
+}
+
+.report-signoff-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1.2rem;
+  margin-top: 0.65rem;
+  padding-top: 0.65rem;
+  font-size: 0.74rem;
+  color: #475569;
+  text-align: center;
+  break-inside: avoid;
+}
+
+.signoff-line {
+  height: 26px;
+  border-bottom: 1px dashed #94a3b8;
+  margin-bottom: 0.25rem;
+}
+
+.farmer-print-footer {
+  margin-top: 12px;
+  padding: 8px 10px;
+  border-top: 2px solid #0c4a6e;
+  background: #f8fafc;
+  font-size: 0.74rem;
+  color: #334155;
+}
+
+@media (max-width: 768px) {
+  .report-kpi-grid-4,
+  .report-meta-grid-2,
+  .report-signoff-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+@page {
+  size: A4 portrait;
+  margin: 10mm 11mm;
+}
+
 @media print {
+  :root,
+  html,
+  body {
+    color-scheme: light !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
   .no-print,
   .leaflet-control-container,
-  .scenario-range-input {
+  .scenario-range-input,
+  .app-footer {
     display: none !important;
   }
-  body {
-    background: #ffffff;
+  .print-only-block {
+    display: block !important;
   }
-  .farmer-grid {
-    grid-template-columns: 1fr !important;
+  .main-container {
+    padding: 0 !important;
+    max-width: 100% !important;
   }
-  .card {
+  .farmer-grid,
+  .farmer-left,
+  .farmer-right,
+  .charts-stack {
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    flex: none !important;
+  }
+  .farmer-right > .card,
+  .farmer-right > .charts-stack > .card,
+  .charts-stack > .chart-card {
+    margin-bottom: 10px !important;
+    flex: none !important;
+    height: auto !important;
+  }
+  .chart-card {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    overflow: hidden !important;
+  }
+  .chart-box,
+  .chart-box-sm,
+  .recharts-responsive-container,
+  .recharts-wrapper,
+  .recharts-surface {
+    max-width: 100% !important;
+    overflow: hidden !important;
+  }
+  .farmer-bottom-full {
+    display: block !important;
+    clear: both !important;
+    margin-top: 10px !important;
+    break-inside: auto !important;
+  }
+  .farmer-bottom-full .crop-grid {
+    grid-template-columns: repeat(3, 1fr) !important;
+    gap: 0.45rem !important;
+  }
+  .card,
+  .metric-box,
+  .report-kpi-box,
+  .print-box,
+  .crop-tile,
+  .qr-verify-box,
+  .report-masthead-bar {
     box-shadow: none !important;
-    break-inside: avoid;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+  }
+  .generated-plan-sheet {
+    border: none !important;
+    padding: 0 !important;
+  }
+  .summary-card,
+  .tank-card,
+  .scorecard-card,
+  .advice-card,
+  .xai-card,
+  .report-kpi-grid-4,
+  .report-section-block {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
   }
 }
 

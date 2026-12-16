@@ -23,6 +23,15 @@ import {
   evaluatePanchayatWaterBudget,
   fromHectares,
 } from "../utils/waterBudgetEngine";
+import {
+  computeFairShareQuota,
+  defaultHouseholdsForArea,
+  defaultPopulationForHouseholds,
+} from "../utils/fairShareEngine";
+import {
+  estimateCropShiftIncome,
+  rankIncomePerDrop,
+} from "../utils/incomePerDropEngine";
 import { buildPlanUrl, planVerificationCode } from "../utils/planShare";
 import { formatMessage } from "../i18n";
 import RiskBadge from "./RiskBadge";
@@ -152,6 +161,31 @@ export default function ActionModeView({
       : feas.status === "conditional"
       ? am.feasibility?.conditionalLabel || feas.label
       : am.feasibility?.unfeasibleLabel || feas.label;
+
+  const reportQuota = useMemo(() => {
+    const hh = defaultHouseholdsForArea(budget.areaHa);
+    const pop = defaultPopulationForHouseholds(hh);
+    return computeFairShareQuota({ budget, households: hh, population: pop });
+  }, [budget]);
+
+  const reportIncomeRank = useMemo(
+    () =>
+      rankIncomePerDrop({
+        normalMonsoonMm: budget.normalMonsoonMm,
+        rainfallPct: activeScen.rainfallPct,
+      }),
+    [budget.normalMonsoonMm, activeScen.rainfallPct]
+  );
+
+  const reportCropShiftEcon = useMemo(
+    () =>
+      estimateCropShiftIncome(
+        brk.baseAreasHa,
+        brk.proposedAreasHa,
+        activeScen.scenarioRainMm
+      ),
+    [brk.baseAreasHa, brk.proposedAreasHa, activeScen.scenarioRainMm]
+  );
 
   const feasSummaryLocal =
     feas.status === "feasible"
@@ -1169,7 +1203,7 @@ export default function ActionModeView({
       </div>
 
       {/* BALANCED BOTTOM TWO-COLUMN ANALYTICS & GOVERNANCE GRID */}
-      <div className="action-bottom-grid">
+      <div className="action-bottom-grid no-print">
         <div className="action-bottom-col">
           <FairShareQuotaCard budget={budget} t={t} />
 
@@ -1312,9 +1346,14 @@ export default function ActionModeView({
             </div>
           </div>
 
-          <div className="printable-advisory-body">
-            <div className="print-sheet-header">
+          <div className="printable-advisory-body executive-report">
+            {/* EXECUTIVE MASTHEAD */}
+            <div className="report-masthead-bar">
               <div>
+                <span className="report-eyebrow">
+                  {t.report?.panchayatEyebrow ||
+                    "WELLCAST INDIA v4 · GRAM PANCHAYAT WATER SECURITY & ACTION DOSSIER"}
+                </span>
                 <h2>
                   {formatMessage(
                     am.printHeading ||
@@ -1326,10 +1365,13 @@ export default function ActionModeView({
                     }
                   )}
                 </h2>
-                <p className="sub-code">
-                  {forecast.block_id} ·{" "}
+                <p className="report-meta-line">
+                  <strong>{forecast.block_id}</strong> ·{" "}
                   {localizeScenLabel(activeScen.scenarioKey, activeScen.scenarioLabel)} (
-                  {activeScen.scenarioRainMm} mm) · {budget.areaHa} ha
+                  {activeScen.scenarioRainMm} mm) · {budget.areaHa} ha ({budget.numBorewells}{" "}
+                  {am.wellsLabel || "Wells"}) · {t.report?.generatedOn || "Generated"}:{" "}
+                  <strong>{new Date().toISOString().slice(0, 10)}</strong> ·{" "}
+                  <code>{verifyCode}</code>
                 </p>
               </div>
               <RiskBadge
@@ -1339,75 +1381,333 @@ export default function ActionModeView({
               />
             </div>
 
-            <div className="print-grid-2">
-              <div className="print-box">
-                <h4>{am.printSec1 || "1. Groundwater Forecast & Data Timestamps"}</h4>
-                <ul>
-                  <li>
-                    <strong>{t.forecastCard?.predictedDepth || "Predicted Depth"}:</strong>{" "}
-                    {forecast.predicted_depth_mbgl != null
-                      ? `${forecast.predicted_depth_mbgl.toFixed(2)} m`
-                      : "N/A"}{" "}
-                    (80%: {forecast.lower_bound?.toFixed(1) ?? "—"}–
-                    {forecast.upper_bound?.toFixed(1) ?? "—"} m)
-                  </li>
-                  <li>
-                    <strong>{prov.latestObs || "Latest Well Observation"}:</strong> {latestObsDate}{" "}
-                    ({isHistoricalArchive
-                      ? prov.archiveBadge || "Historical Archive"
-                      : prov.currentBadge || "Current Feed"}
-                    )
-                  </li>
-                  <li>
-                    <strong>{prov.targetSeason || "Target Forecast Season"}:</strong>{" "}
-                    {forecast.forecast_season} ·{" "}
-                    <strong>{prov.modelRefreshed || "Model Refreshed"}:</strong> {modelRefreshDate}
-                  </li>
-                </ul>
+            {/* EXECUTIVE 4-KPI SUMMARY */}
+            <div className="report-kpi-grid-4">
+              <div className="report-kpi-box">
+                <span>{t.forecastCard?.predictedDepth || "Forecast Depth"}</span>
+                <strong>
+                  {forecast.predicted_depth_mbgl != null
+                    ? `${forecast.predicted_depth_mbgl.toFixed(2)} m (${Math.round(
+                        forecast.predicted_depth_mbgl * 3.28084
+                      )} ft)`
+                    : "N/A"}
+                </strong>
+                <small>
+                  80%: {forecast.lower_bound?.toFixed(1) ?? "—"}–
+                  {forecast.upper_bound?.toFixed(1) ?? "—"} m
+                </small>
               </div>
-
-              <div className="print-box">
-                <h4>{am.printSec2 || "2. Seasonal Water-Budget Outcome"}</h4>
-                <ul>
-                  <li>
-                    <strong>{am.waVerdict || "Plan Verdict"}:</strong> {feasLabelLocal}
-                  </li>
-                  <li>
-                    <strong>
-                      {am.colCurrent || "Current"} → {am.colProposed || "Proposed"}:
-                    </strong>{" "}
-                    {fmtSignedM3(curr.seasonalBalanceM3)} →{" "}
-                    <strong>{fmtSignedM3(prop.seasonalBalanceM3)}</strong>
-                  </li>
-                  <li>
-                    <strong>{am.colImpact || "Total Net Gain"}:</strong>{" "}
-                    <strong>+{fmtM3(brk.totalNetImprovementM3)}</strong> (
-                    {fmtLitresReadable(brk.totalNetImprovementLitres)})
-                  </li>
-                </ul>
+              <div className="report-kpi-box">
+                <span>{am.colCurrBal || "Current Seasonal Balance"}</span>
+                <strong className={curr.seasonalBalanceM3 >= 0 ? "delta-good" : "delta-bad"}>
+                  {fmtSignedM3(curr.seasonalBalanceM3)}
+                </strong>
+                <small>{fmtLitresReadable(curr.seasonalBalanceLitres)}</small>
+              </div>
+              <div className="report-kpi-box">
+                <span>{am.colPropBal || "Proposed Seasonal Balance"}</span>
+                <strong className={prop.seasonalBalanceM3 >= 0 ? "delta-good" : "delta-bad"}>
+                  {fmtSignedM3(prop.seasonalBalanceM3)}
+                </strong>
+                <small>{feasLabelLocal}</small>
+              </div>
+              <div className="report-kpi-box report-kpi-highlight">
+                <span>{am.colImpact || "Total Net Water Gain"}</span>
+                <strong className="delta-good">+{fmtM3(brk.totalNetImprovementM3)}</strong>
+                <small>{fmtLitresReadable(brk.totalNetImprovementLitres)}</small>
               </div>
             </div>
 
-            <div className="print-box" style={{ marginTop: "0.65rem" }}>
-              <h4>{am.printSec3 || "3. Top 3 Recommended Panchayat Actions & Crop Shifts"}</h4>
-              <ol style={{ margin: "0.35rem 0", paddingLeft: "1.25rem" }}>
-                {budget.topThreeActions.map((a) => {
-                  const schCode = ACTION_SCHEME_MAP[a.id]?.code;
-                  return (
-                    <li key={a.id} style={{ marginBottom: "0.25rem" }}>
-                      <strong>{localizeActionTitle(a)}</strong> —{" "}
-                      <strong>{fmtM3(a.impactM3)}</strong> ({fmtLitresReadable(a.impactLitres)})
-                      {schCode && (
-                        <span className="scheme-code-badge" style={{ marginLeft: 6 }}>
-                          {schCode}
-                        </span>
-                      )}
-                    </li>
-                  );
-                })}
-              </ol>
+            {/* SECTION 1: GROUNDWATER PROVENANCE & TELEMETRY */}
+            <div className="report-section-block">
+              <h4 className="report-sec-title">
+                {am.printSec1 || "1. Groundwater Forecast, Telemetry & Data Provenance"}
+              </h4>
+              <div className="report-meta-grid-2">
+                <div>
+                  <strong>{prov.latestObs || "Latest Well Observation"}:</strong> {latestObsDate}{" "}
+                  (
+                  {isHistoricalArchive
+                    ? prov.archiveBadge || "Historical NWIC Archive Snapshot"
+                    : prov.currentBadge || "Current 2025–26 Monitoring Feed"}
+                  )
+                </div>
+                <div>
+                  <strong>{prov.targetSeason || "Target Forecast Season"}:</strong>{" "}
+                  {forecast.forecast_season} ·{" "}
+                  <strong>{prov.modelRefreshed || "Model Refreshed"}:</strong> {modelRefreshDate}
+                </div>
+                <div>
+                  <strong>{am.normalAndInfil ? (am.scenarioRainLabel || "Monsoon Rain") : "Monsoon Rain"}:</strong>{" "}
+                  {activeScen.scenarioRainMm} mm ({Math.round(budget.normalMonsoonMm)} mm normal ·{" "}
+                  {budget.assumptions.infiltrationPct}% infiltration)
+                </div>
+                <div>
+                  <strong>{am.waVerdict || "Feasibility Verdict"}:</strong> {feasSummaryLocal}
+                </div>
+              </div>
             </div>
 
+            {/* SECTION 2: SEASONAL WATER-BUDGET BALANCE SHEET */}
+            <div className="report-section-block">
+              <h4 className="report-sec-title">
+                {am.eqTitle || "2. Seasonal Water-Budget Accounting Sheet (Current vs. Proposed)"}
+              </h4>
+              <table className="rankings-table report-table">
+                <thead>
+                  <tr>
+                    <th>{am.colComponent || "Water-Budget Component"}</th>
+                    <th>{am.colCurrent || "Current Plan"}</th>
+                    <th>{am.colProposed || "Proposed Plan"}</th>
+                    <th>{am.colImpact || "Net Impact (m³ & Litres)"}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>{am.rowRecharge || "+ Expected Natural Recharge"}</td>
+                    <td>{fmtM3(curr.expectedRechargeM3)}</td>
+                    <td>{fmtM3(prop.expectedRechargeM3)}</td>
+                    <td>{am.naturalBaseline || "0 m³ (Natural baseline)"}</td>
+                  </tr>
+                  <tr>
+                    <td>{am.rowCaptured || "+ Captured Rainwater (Supply Interventions)"}</td>
+                    <td>{fmtM3(curr.capturedRainwaterM3)}</td>
+                    <td className="delta-good">{fmtM3(prop.capturedRainwaterM3)}</td>
+                    <td className="delta-good">
+                      +{fmtM3(brk.waterCapturedM3)} ({(brk.waterCapturedLitres / 1e5).toFixed(1)} Lakh L)
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>{am.rowCropDemand || "− Crop Irrigation Demand"}</td>
+                    <td>{fmtM3(curr.cropWaterDemandM3)}</td>
+                    <td>{fmtM3(prop.cropWaterDemandM3)}</td>
+                    <td className="delta-good">
+                      −{fmtM3(curr.cropWaterDemandM3 - prop.cropWaterDemandM3)}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>{am.rowPumping || "− Estimated Borewell Pumping"}</td>
+                    <td>{fmtM3(curr.estimatedPumpingM3)}</td>
+                    <td>{fmtM3(prop.estimatedPumpingM3)}</td>
+                    <td className="delta-good">−{fmtM3(brk.pumpingSavedM3)}</td>
+                  </tr>
+                  <tr className="budget-total-row">
+                    <td>
+                      <strong>{am.rowBalance || "= Net Seasonal Water Balance"}</strong>
+                    </td>
+                    <td className={curr.seasonalBalanceM3 >= 0 ? "delta-good" : "delta-bad"}>
+                      <strong>{fmtSignedM3(curr.seasonalBalanceM3)}</strong>
+                    </td>
+                    <td className={prop.seasonalBalanceM3 >= 0 ? "delta-good" : "delta-bad"}>
+                      <strong>{fmtSignedM3(prop.seasonalBalanceM3)}</strong>
+                    </td>
+                    <td className="delta-good">
+                      <strong>+{fmtM3(brk.totalNetImprovementM3)}</strong> (
+                      {fmtLitresReadable(brk.totalNetImprovementLitres)})
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            {/* SECTION 3: PRIORITIZED WORKS ROADMAP & SCHEME CONVERGENCE */}
+            <div className="report-section-block">
+              <h4 className="report-sec-title">
+                {am.printSec3 || "3. Prioritized Panchayat Actions, Scheme Convergence & Crop Shifts"}
+              </h4>
+              <table className="rankings-table report-table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>{am.top3Title || "Recommended Action"}</th>
+                    <th>{am.colImpact || "Water Gain"}</th>
+                    <th>{t.schemes?.title || "Government Funding Scheme"}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {budget.topThreeActions.map((a) => {
+                    const meta = ACTION_SCHEME_MAP[a.id];
+                    const sName = t.schemes?.names?.[a.id] || meta?.defaultName || "";
+                    return (
+                      <tr key={a.id}>
+                        <td>
+                          <strong>#{a.rank}</strong>
+                        </td>
+                        <td>
+                          <strong>{localizeActionTitle(a)}</strong>
+                          <div className="sub-code">{localizeActionDetail(a)}</div>
+                        </td>
+                        <td className="delta-good">
+                          <strong>{fmtM3(a.impactM3)}</strong>
+                          <div className="sub-code">{(a.impactLitres / 1e5).toFixed(1)} Lakh L</div>
+                        </td>
+                        <td>
+                          {meta && <span className="scheme-code-badge">{meta.code}</span>}{" "}
+                          <span>{sName}</span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+
+              {budget.recommendedCropChanges.length > 0 && (
+                <div className="report-inline-shifts">
+                  <strong>{am.cropShiftTitle || "Recommended Crop-Area Reallocation"}:</strong>{" "}
+                  {budget.recommendedCropChanges
+                    .map((cs) => {
+                      const areaC = fromHectares(cs.shiftedHa, areaUnit);
+                      return formatMessage(
+                        am.cropShiftRow || "Shift {area} {unit} of {from} → {to}",
+                        {
+                          area: areaC.toFixed(1),
+                          unit: unitLocalLabel,
+                          from: localizeCropLabel(cs.fromCropId, cs.fromCropLabel),
+                          to: localizeCropLabel("millets_pulses", cs.toCropLabel),
+                        }
+                      );
+                    })
+                    .join(" · ")}
+                </div>
+              )}
+            </div>
+
+            {/* SECTION 4: FAIR-SHARE QUOTA & INCOME PER DROP */}
+            <div className="print-grid-2 report-section-block">
+              <div className="print-box">
+                <h4>
+                  {t.report?.secQuotaIncome || "4A. Fair-Share Household Water Quota"} (JJM 55 LPCD)
+                </h4>
+                <p className="sub-code" style={{ marginBottom: "0.35rem" }}>
+                  {t.fairQuota?.envReserve || "Baseflow Reserve"}:{" "}
+                  <strong>{reportQuota.envReserveM3.toLocaleString("en-IN")} m³</strong> ·{" "}
+                  {t.fairQuota?.irrigationPool || "Irrigation Pool"}:{" "}
+                  <strong>{reportQuota.irrigationPoolM3.toLocaleString("en-IN")} m³</strong>
+                </p>
+                <table className="rankings-table report-table">
+                  <thead>
+                    <tr>
+                      <th>{t.fairQuota?.colHolding || "Class"}</th>
+                      <th>{t.fairQuota?.colFamilies || "HH"}</th>
+                      <th>{t.fairQuota?.colSeasonalQuota || "Quota/HH"}</th>
+                      <th>{t.fairQuota?.colPumpTime || "Pump/Day"}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {reportQuota.classes.map((c) => {
+                      const lblMap = {
+                        marginal: t.fairQuota?.classMarginal || "Marginal",
+                        small: t.fairQuota?.classSmall || "Small",
+                        medium: t.fairQuota?.classMedium || "Medium",
+                        large: t.fairQuota?.classLarge || "Large",
+                      };
+                      return (
+                        <tr key={c.id}>
+                          <td>
+                            {lblMap[c.id]} ({c.rangeLabel})
+                          </td>
+                          <td>{c.count}</td>
+                          <td>
+                            <strong>{c.perHouseholdM3.toLocaleString("en-IN")} m³</strong>
+                          </td>
+                          <td>
+                            {Math.floor(c.pumpMinutesPerDay / 60)}h {c.pumpMinutesPerDay % 60}m
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="print-box">
+                <h4>
+                  {t.report?.topCropsMsp || "4B. Water Productivity (₹ per 1,000 L at MSP)"}
+                </h4>
+                <p className="sub-code" style={{ marginBottom: "0.35rem" }}>
+                  {t.incomePerDrop?.kpiCurrProd || "Current"}:{" "}
+                  <strong>₹{reportCropShiftEcon.baseRupeesPerKL}/kL</strong> →{" "}
+                  {t.incomePerDrop?.kpiPropProd || "Proposed"}:{" "}
+                  <strong className="delta-good">
+                    ₹{reportCropShiftEcon.proposedRupeesPerKL}/kL
+                  </strong>
+                </p>
+                <table className="rankings-table report-table">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>{t.incomePerDrop?.colCrop || "Crop"}</th>
+                      <th>{t.incomePerDrop?.colIrr || "Need"}</th>
+                      <th>{t.incomePerDrop?.colPerKL || "₹ / 1,000 L"}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {reportIncomeRank.rows.slice(0, 4).map((r) => (
+                      <tr key={r.id}>
+                        <td>{r.rank}</td>
+                        <td>
+                          <strong>{t.incomePerDrop?.crops?.[r.id] || r.id}</strong>
+                        </td>
+                        <td>{r.irrigationMm} mm</td>
+                        <td className="delta-good">
+                          <strong>₹{r.rupeesPerKL.toFixed(1)}</strong>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* SECTION 5: 4-SCENARIO DROUGHT STRESS-TEST */}
+            <div className="report-section-block">
+              <h4 className="report-sec-title">
+                {am.stressTableTitle || "5. Resilience Stress-Test Across Normal & Drought Scenarios"}
+              </h4>
+              <table className="rankings-table report-table">
+                <thead>
+                  <tr>
+                    <th>{am.colScen || "Rainfall Scenario"}</th>
+                    <th>{am.colRain || "Rain (mm)"}</th>
+                    <th>{am.colCurrBal || "Current Balance"}</th>
+                    <th>{am.colPropBal || "Proposed Balance"}</th>
+                    <th>{am.colFeas || "Feasibility"}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {budget.scenarioComparison.map((sc) => (
+                    <tr
+                      key={sc.scenarioKey}
+                      className={sc.scenarioKey === scenario ? "active-scen-row" : ""}
+                    >
+                      <td>
+                        <strong>{localizeScenLabel(sc.scenarioKey, sc.scenarioLabel)}</strong>
+                      </td>
+                      <td>{sc.scenarioRainMm} mm</td>
+                      <td
+                        className={sc.current.seasonalBalanceM3 >= 0 ? "delta-good" : "delta-bad"}
+                      >
+                        {fmtSignedM3(sc.current.seasonalBalanceM3)}
+                      </td>
+                      <td
+                        className={sc.proposed.seasonalBalanceM3 >= 0 ? "delta-good" : "delta-bad"}
+                      >
+                        <strong>{fmtSignedM3(sc.proposed.seasonalBalanceM3)}</strong>
+                      </td>
+                      <td>
+                        {sc.proposed.feasibility.status === "feasible"
+                          ? am.pillFeasible || "Feasible"
+                          : sc.proposed.feasibility.status === "conditional"
+                          ? am.pillConditional || "Conditional"
+                          : am.pillDeficit || "Deficit"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* SECTION 6: QR VERIFICATION, ASSUMPTIONS & GRAM SABHA SIGN-OFF */}
             <div className="qr-verify-box">
               {qrSvgMarkup && (
                 <div
@@ -1428,6 +1728,21 @@ export default function ActionModeView({
               </div>
             </div>
 
+            <div className="report-signoff-row">
+              <div>
+                <div className="signoff-line" />
+                <span>{t.report?.signOffPrepared || "Gram Sevak / Panchayat Secretary"}</span>
+              </div>
+              <div>
+                <div className="signoff-line" />
+                <span>{t.report?.signOffSarpanch || "Sarpanch / Water Committee Chair"}</span>
+              </div>
+              <div>
+                <div className="signoff-line" />
+                <span>{t.report?.signOffOfficer || "Block Agriculture / BDO Officer"}</span>
+              </div>
+            </div>
+
             <div className="print-assumptions-foot">
               {formatMessage(
                 am.printAssumptions ||
@@ -1440,6 +1755,9 @@ export default function ActionModeView({
                   days: budget.assumptions.seasonPumpingDays,
                 }
               )}{" "}
+              ·{" "}
+              {am.disclaimerBody ||
+                "Deterministic planning estimate; not a site-specific hydrogeological guarantee."}{" "}
               ({lang.toUpperCase()})
             </div>
           </div>

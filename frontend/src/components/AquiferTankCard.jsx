@@ -214,7 +214,7 @@ export default function AquiferTankCard({ forecast, lang = "en", t = {} }) {
           </div>
         </div>
 
-        <div className="voice-controls-group">
+        <div className="voice-controls-group no-print">
           <div
             className="voice-gender-toggle"
             role="group"

@@ -1,26 +1,31 @@
 """Humanized Conversational Indian Neural Text-to-Speech Engine for WellCast.
 
 Key Humanization Features:
-  1. Native Indic Place-Name Phonetic Transliteration:
-     Converts English Latin block & district names (e.g. "Hingna", "Nagpur", "Baramati")
-     into the target Indian script (Devanagari, Gujarati, Bengali, Gurmukhi, Tamil, Telugu,
-     Kannada, Malayalam, or Perso-Arabic) before synthesis so the neural voice NEVER
-     abruptly code-switches into a stiff robotic English phoneme tokenizer mid-sentence.
-  2. Multi-Beat Human Prosody Contouring:
-     Splits `||`-delimited conversational beats (Warm Greeting -> Thoughtful Check ->
-     Friend-to-Friend Tip -> Reassuring Sign-off) and synthesizes them concurrently with
-     subtle natural pitch & tempo micro-variations so speech breathes and inflects like a
-     real person rather than a flat monotone newsreader.
-  3. Two-Tier Reliability:
-     Tier 1: Expressive Indian Neural Voices (`edge_tts`: `mr-IN-AarohiNeural` / `ManoharNeural`,
-             `hi-IN-SwaraNeural` / `MadhurNeural`, `en-IN-NeerjaExpressiveNeural` / `PrabhatNeural`, etc.)
-     Tier 2: Zero-dependency pure-stdlib Indian WaveNet (`translate_tts`) for Gurmukhi Punjabi
-             and AWS Lambda Python 3.12 stdlib environments.
+  1. Distinct Expressive Female ("Didi") & Male ("Dada") Indian Neural Voices Everywhere:
+     Uses our zero-dependency pure-stdlib WebSocket neural client (`edge_neural_client.py`)
+     so AWS Lambda AND local dev BOTH run distinct expressive Indian female & male voices:
+       - Marathi:   mr-IN-AarohiNeural (Tai)      vs mr-IN-ManoharNeural (Dada)
+       - Hindi:     hi-IN-SwaraNeural (Didi)      vs hi-IN-MadhurNeural (Bhaiya)
+       - English:   en-IN-NeerjaExpressiveNeural  vs en-IN-PrabhatNeural
+       - Kannada:   kn-IN-SapnaNeural (Akka)      vs kn-IN-GaganNeural (Anna)
+       - Tamil:     ta-IN-PallaviNeural (Akka)    vs ta-IN-ValluvarNeural (Anna)
+       - Telugu:    te-IN-ShrutiNeural (Akka)     vs te-IN-MohanNeural (Anna)
+       - Malayalam: ml-IN-SobhanaNeural (Chechi)  vs ml-IN-MidhunNeural (Chettan)
+       - Gujarati:  gu-IN-DhwaniNeural (Didi)     vs gu-IN-NiranjanNeural (Bhai)
+       - Bengali:   bn-IN-TanishaaNeural (Didi)   vs bn-IN-BashkarNeural (Dada)
+       - Urdu:      ur-IN-GulNeural (Baji)        vs ur-IN-SalmanNeural (Bhai)
+       - Nepali:    ne-NP-HemkalaNeural (Didi)    vs ne-NP-SagarNeural (Dai)
+       - Punjabi:   wavenet-pa (Bhen, female)     vs hi-IN-MadhurNeural (Veer, male)
+  2. Native Indic Place-Name Phonetic Transliteration:
+     Converts ASCII block & district names (e.g. "Hingna", "Nagpur") into the target Indian
+     script before synthesis so voices never abruptly switch into a robotic English accent mid-sentence.
+  3. Natural Breathing Pauses & Conversational Prosody Contour:
+     Synthesizes 4 dialogue beats concurrently with persona-tuned rate/pitch micro-contours
+     and inserts 240-312 ms clean silent MPEG-2 breath pauses between beats.
 """
 
 from __future__ import annotations
 
-import asyncio
 import base64
 import json
 import re
@@ -28,7 +33,13 @@ import sys
 import urllib.parse
 import urllib.request
 from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
+
+try:
+    from backend.edge_neural_client import silence_mp3, synthesize_neural_beat
+except ImportError:
+    from edge_neural_client import silence_mp3, synthesize_neural_beat  # type: ignore
 
 EDGE_NEURAL_VOICES: dict[str, tuple[str, str]] = {
     "en": ("en-IN-NeerjaExpressiveNeural", "en-IN-PrabhatNeural"),
@@ -81,19 +92,21 @@ WAVENET_LANG_MAP: dict[str, str] = {
     "ne": "ne",
 }
 
-# Subtle human prosody contour across conversational beats:
-#   Beat 0 (Warm greeting): slightly brighter & livelier
-#   Beat 1 (Ground observation): thoughtful, slightly slower & lower
-#   Beat 2 (Practical friend-to-friend advice): warm, clear, encouraging
-#   Beat 3+ (Reassuring sign-off): gentle, unhurried wrap-up
-BEAT_PROSODY: list[tuple[str, str]] = [
-    ("+2%", "+2Hz"),
-    ("-5%", "-1Hz"),
-    ("-2%", "+1Hz"),
-    ("-5%", "-1Hz"),
+# Conversational pacing & pitch contours + natural breathing pauses (ms) between thoughts
+FEMALE_BEAT_PROSODY: list[tuple[str, str, int]] = [
+    ("-2%", "+2Hz", 264),  # Beat 0: warm conversational greeting
+    ("-6%", "+0Hz", 336),  # Beat 1: empathetic ground observation
+    ("-3%", "+2Hz", 288),  # Beat 2: practical, caring farm advice
+    ("-5%", "+0Hz", 0),    # Beat 3: reassuring unhurried sign-off
 ]
 
-# Curated Devanagari spellings for prominent Indian districts & demo blocks
+MALE_BEAT_PROSODY: list[tuple[str, str, int]] = [
+    ("-4%", "-2Hz", 264),  # Beat 0: warm elder-brother greeting
+    ("-8%", "-4Hz", 336),  # Beat 1: calm, grounded observation check
+    ("-5%", "-2Hz", 288),  # Beat 2: practical advice
+    ("-7%", "-4Hz", 0),    # Beat 3: unhurried reassuring sign-off
+]
+
 KNOWN_DEVANAGARI_PLACES: dict[str, str] = {
     "maharashtra": "महाराष्ट्र",
     "nagpur": "नागपूर",
@@ -132,6 +145,8 @@ KNOWN_DEVANAGARI_PLACES: dict[str, str] = {
     "nihal": "निहाल",
     "singhwala": "सिंगवाला",
     "amritsar": "अमृतसर",
+    "patiala": "पटियाला",
+    "samana": "समाना",
     "ajmer": "अजमेर",
     "pisangan": "पीसांगन",
     "jodhpur": "जोधपूर",
@@ -165,9 +180,6 @@ KNOWN_DEVANAGARI_PLACES: dict[str, str] = {
     "kolkata": "कोलकाता",
 }
 
-# Unicode Brahmic block offsets relative to Devanagari (U+0900..U+097F)
-# Gujarati (+0x0180), Gurmukhi (+0x0100), Bengali (+0x0080),
-# Tamil (+0x0280, partial), Telugu (+0x0300), Kannada (+0x0380), Malayalam (+0x0400)
 BRAHMIC_OFFSETS: dict[str, int] = {
     "gu": 0x0180,
     "pa": 0x0100,
@@ -180,74 +192,24 @@ BRAHMIC_OFFSETS: dict[str, int] = {
 }
 
 _CONSONANTS_DEVA: list[tuple[str, str]] = [
-    ("ksh", "क्ष"),
-    ("dny", "ज्ञ"),
-    ("gya", "ज्ञ"),
-    ("chh", "छ"),
-    ("sh", "श"),
-    ("kh", "ख"),
-    ("gh", "घ"),
-    ("ch", "च"),
-    ("jh", "झ"),
-    ("th", "थ"),
-    ("dh", "ध"),
-    ("ph", "फ"),
-    ("bh", "भ"),
-    ("ng", "ंग"),
-    ("nk", "ंक"),
-    ("nt", "ंत"),
-    ("nd", "ंद"),
-    ("mb", "ंब"),
-    ("mp", "ंप"),
-    ("k", "क"),
-    ("g", "ग"),
-    ("c", "क"),
-    ("j", "ज"),
-    ("t", "त"),
-    ("d", "द"),
-    ("n", "न"),
-    ("p", "प"),
-    ("f", "फ"),
-    ("b", "ब"),
-    ("m", "म"),
-    ("y", "य"),
-    ("r", "र"),
-    ("l", "ल"),
-    ("v", "व"),
-    ("w", "व"),
-    ("s", "स"),
-    ("z", "ज़"),
-    ("h", "ह"),
-    ("q", "क"),
-    ("x", "क्स"),
+    ("ksh", "क्ष"), ("dny", "ज्ञ"), ("gya", "ज्ञ"), ("chh", "छ"),
+    ("sh", "श"), ("kh", "ख"), ("gh", "घ"), ("ch", "च"), ("jh", "झ"),
+    ("th", "थ"), ("dh", "ध"), ("ph", "फ"), ("bh", "भ"), ("ng", "ंग"),
+    ("nk", "ंक"), ("nt", "ंत"), ("nd", "ंद"), ("mb", "ंब"), ("mp", "ंप"),
+    ("k", "क"), ("g", "ग"), ("c", "क"), ("j", "ज"), ("t", "त"),
+    ("d", "द"), ("n", "न"), ("p", "प"), ("f", "फ"), ("b", "ब"),
+    ("m", "म"), ("y", "य"), ("r", "र"), ("l", "ल"), ("v", "व"),
+    ("w", "व"), ("s", "स"), ("z", "ज़"), ("h", "ह"), ("q", "क"), ("x", "क्स"),
 ]
 
 _VOWELS_INDEP_DEVA: list[tuple[str, str]] = [
-    ("aa", "आ"),
-    ("ee", "ई"),
-    ("oo", "ऊ"),
-    ("ai", "ऐ"),
-    ("au", "औ"),
-    ("ou", "औ"),
-    ("a", "अ"),
-    ("i", "इ"),
-    ("u", "उ"),
-    ("e", "ए"),
-    ("o", "ओ"),
+    ("aa", "आ"), ("ee", "ई"), ("oo", "ऊ"), ("ai", "ऐ"), ("au", "औ"), ("ou", "औ"),
+    ("a", "अ"), ("i", "इ"), ("u", "उ"), ("e", "ए"), ("o", "ओ"),
 ]
 
 _VOWELS_MATRA_DEVA: list[tuple[str, str]] = [
-    ("aa", "ा"),
-    ("ee", "ी"),
-    ("oo", "ू"),
-    ("ai", "ै"),
-    ("au", "ौ"),
-    ("ou", "ौ"),
-    ("a", ""),
-    ("i", "ि"),
-    ("u", "ु"),
-    ("e", "े"),
-    ("o", "ो"),
+    ("aa", "ा"), ("ee", "ी"), ("oo", "ू"), ("ai", "ै"), ("au", "ौ"), ("ou", "ौ"),
+    ("a", ""), ("i", "ि"), ("u", "ु"), ("e", "े"), ("o", "ो"),
 ]
 
 
@@ -255,8 +217,6 @@ def _latin_word_to_devanagari(word: str) -> str:
     low = word.lower()
     if low in KNOWN_DEVANAGARI_PLACES:
         return KNOWN_DEVANAGARI_PLACES[low]
-
-    # Simple syllable-aware phonetic conversion for Indian place names
     out: list[str] = []
     i = 0
     n = len(low)
@@ -266,22 +226,17 @@ def _latin_word_to_devanagari(word: str) -> str:
             out.append(ch)
             i += 1
             continue
-
-        # Check consonant match
         c_match = None
         for pat, deva_c in _CONSONANTS_DEVA:
             if low.startswith(pat, i):
                 c_match = (pat, deva_c)
                 break
-
         if c_match:
             pat, deva_c = c_match
             i += len(pat)
-            # If pre-nasalized cluster like ंग at end or before consonant
             if deva_c.startswith("ं"):
                 out.append(deva_c)
                 continue
-            # Check following vowel
             v_match = None
             for vpat, matra in _VOWELS_MATRA_DEVA:
                 if low.startswith(vpat, i):
@@ -292,11 +247,7 @@ def _latin_word_to_devanagari(word: str) -> str:
                 i += len(vpat)
                 out.append(deva_c + matra)
             else:
-                # Word-final consonant in Indian place names drops schwa naturally; mid-word cluster gets halant
-                if i < n and low[i].isalpha():
-                    out.append(deva_c + "्")
-                else:
-                    out.append(deva_c)
+                out.append(deva_c + ("्" if (i < n and low[i].isalpha()) else ""))
         else:
             v_ind = None
             for vpat, indep in _VOWELS_INDEP_DEVA:
@@ -318,33 +269,60 @@ def _deva_to_target_script(deva_str: str, lang: str) -> str:
     offset = BRAHMIC_OFFSETS.get(lang)
     if offset is None:
         return deva_str
-    # Shift Devanagari codepoints (0x0901..0x0939, 0x093E..0x094D) to matching Brahmic script block
     shifted: list[str] = []
-    clean = deva_str.replace("ज़", "ज")
-    for ch in clean:
+    for ch in deva_str.replace("ज़", "ज"):
         cp = ord(ch)
         if 0x0901 <= cp <= 0x0939 or 0x093E <= cp <= 0x094D:
-            target_cp = cp + offset
-            shifted.append(chr(target_cp))
+            shifted.append(chr(cp + offset))
         else:
             shifted.append(ch)
     return "".join(shifted)
 
 
+def _gurmukhi_to_devanagari(text: str) -> str:
+    """Map Gurmukhi script cleanly into Devanagari for male Punjabi synthesis when using hi-IN-MadhurNeural."""
+    out: list[str] = []
+    i = 0
+    while i < len(text):
+        ch = text[i]
+        cp = ord(ch)
+        if ch == "ੰ":  # tippi -> anusvara
+            out.append("ं")
+        elif ch == "ੱ":  # addak gemination marker -> duplicate next consonant via halant if present
+            if i + 1 < len(text) and 0x0A15 <= ord(text[i + 1]) <= 0x0A39:
+                nxt = chr(ord(text[i + 1]) - 0x0100)
+                out.append(nxt + "्")
+        elif 0x0A01 <= cp <= 0x0A4D:
+            out.append(chr(cp - 0x0100))
+        elif ch == "ੜ":
+            out.append("ड़")
+        elif ch == "ਸ਼":
+            out.append("श")
+        elif ch == "ਖ਼":
+            out.append("ख़")
+        elif ch == "ਗ਼":
+            out.append("ग़")
+        elif ch == "ਜ਼":
+            out.append("ज़")
+        elif ch == "ਫ਼":
+            out.append("फ़")
+        else:
+            out.append(ch)
+        i += 1
+    return "".join(out)
+
+
 def _transliterate_ascii_places(text: str, lang: str) -> str:
     if lang in ("en", "ta", "ur", "ks", "sd"):
-        # English keeps Latin; Tamil & Urdu have distinct non-isomorphic consonant inventories where neural G2P handles proper nouns well
         return text
 
     def _repl(match: re.Match[str]) -> str:
-        w = match.group(0)
-        deva = _latin_word_to_devanagari(w)
-        return _deva_to_target_script(deva, lang)
+        return _deva_to_target_script(_latin_word_to_devanagari(match.group(0)), lang)
 
     return re.sub(r"\b[A-Za-z]{2,}\b", _repl, text)
 
 
-_AUDIO_CACHE: OrderedDict[str, dict[str, str]] = OrderedDict()
+_AUDIO_CACHE: OrderedDict[str, dict[str, Any]] = OrderedDict()
 _MAX_CACHE_ITEMS = 64
 
 
@@ -352,11 +330,11 @@ def _prepare_conversational_beats(text: str, lang: str) -> list[str]:
     cleaned = (text or "").strip()
     cleaned = cleaned.replace(
         "/",
-        " या "
-        if lang in ("hi", "mai", "doi", "sa", "brx")
-        else (" किंवा " if lang in ("mr", "kok") else " or "),
+        " या " if lang in ("hi", "mai", "doi", "sa", "brx") else (" किंवा " if lang in ("mr", "kok") else " or "),
     )
     cleaned = cleaned.replace("m³", " cubic metres ")
+    # Turn literary ellipses & em-dashes into clean natural comma/breath phrasing so TTS voices never read symbols awkwardly
+    cleaned = cleaned.replace("...", ", ").replace("…", ", ").replace(" — ", ", ").replace("—", ", ")
     if lang == "as":
         cleaned = cleaned.replace("ৰ", "র").replace("ৱ", "ব")
 
@@ -365,41 +343,26 @@ def _prepare_conversational_beats(text: str, lang: str) -> list[str]:
     if "||" in cleaned:
         raw_beats = [b.strip() for b in cleaned.split("||") if b.strip()]
     else:
-        # Split naturally into up to 4 conversational sentence beats
         sents = [s.strip() for s in re.split(r"(?<=[।.!?])\s+", cleaned) if s.strip()]
-        raw_beats = sents if len(sents) <= 4 else [
-            sents[0],
-            " ".join(sents[1:-2]),
-            sents[-2],
-            sents[-1],
-        ]
+        raw_beats = sents if len(sents) <= 4 else [sents[0], " ".join(sents[1:-2]), sents[-2], sents[-1]]
 
     return [re.sub(r"\s+", " ", b)[:420] for b in raw_beats if b]
 
 
-async def _synth_single_beat(beat_text: str, voice_name: str, rate: str, pitch: str) -> bytes:
-    import edge_tts
+def _synthesize_humanized_neural_beats(beats: list[str], voice_name: str, gender: str) -> bytes:
+    contour = MALE_BEAT_PROSODY if gender == "male" else FEMALE_BEAT_PROSODY
 
-    comm = edge_tts.Communicate(beat_text, voice_name, rate=rate, pitch=pitch)
-    buf = bytearray()
-    async for chunk in comm.stream():
-        if chunk.get("type") == "audio":
-            buf.extend(chunk["data"])
-    if not buf:
-        raise RuntimeError("Empty beat audio")
-    return bytes(buf)
+    def _run_one(item: tuple[int, str]) -> bytes:
+        idx, btext = item
+        rate, pitch, pause_ms = contour[min(idx, len(contour) - 1)]
+        audio = synthesize_neural_beat(btext, voice_name, rate=rate, pitch=pitch, timeout=5.0)
+        if pause_ms > 0 and idx < len(beats) - 1:
+            return audio + silence_mp3(pause_ms)
+        return audio
 
-
-async def _edge_synthesize_conversational_async(beats: list[str], voice_name: str) -> bytes:
-    tasks = []
-    for idx, beat in enumerate(beats):
-        rate, pitch = BEAT_PROSODY[min(idx, len(BEAT_PROSODY) - 1)]
-        tasks.append(_synth_single_beat(beat, voice_name, rate, pitch))
-    parts = await asyncio.gather(*tasks)
-    combined = b"".join(parts)
-    if not combined:
-        raise RuntimeError("Empty combined neural audio")
-    return combined
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        parts = list(pool.map(_run_one, list(enumerate(beats))))
+    return b"".join(parts)
 
 
 def _split_short_chunks(text: str, max_len: int = 172) -> list[str]:
@@ -422,15 +385,7 @@ def _split_short_chunks(text: str, max_len: int = 172) -> list[str]:
 def _wavenet_fallback_mp3(beats: list[str], tl: str) -> bytes:
     buf = bytearray()
     for seg in _split_short_chunks(" ".join(beats)):
-        qs = urllib.parse.urlencode(
-            {
-                "ie": "UTF-8",
-                "client": "gtx",
-                "tl": tl,
-                "q": seg,
-                "ttsspeed": "0.97",
-            }
-        )
+        qs = urllib.parse.urlencode({"ie": "UTF-8", "client": "gtx", "tl": tl, "q": seg, "ttsspeed": "0.96"})
         req = urllib.request.Request(
             f"https://translate.googleapis.com/translate_tts?{qs}",
             headers={"User-Agent": "Mozilla/5.0"},
@@ -449,7 +404,7 @@ def synthesize_speech_payload(text: str, lang: str = "en", gender: str = "female
     if not beats:
         raise ValueError("Text to synthesize cannot be empty.")
 
-    cache_key = f"v2:{lang_clean}:{gender_clean}:{'|'.join(beats)}"
+    cache_key = f"v3:{lang_clean}:{gender_clean}:{'|'.join(beats)}"
     if cache_key in _AUDIO_CACHE:
         _AUDIO_CACHE.move_to_end(cache_key)
         return _AUDIO_CACHE[cache_key]
@@ -458,13 +413,22 @@ def synthesize_speech_payload(text: str, lang: str = "en", gender: str = "female
     voice_used = ""
     engine_used = ""
 
-    if lang_clean in EDGE_NEURAL_VOICES:
+    # Special handling for Punjabi male ("Dada / ਵੀਰ"): convert Gurmukhi -> Devanagari for warm Indian male MadhurNeural
+    if lang_clean == "pa" and gender_clean == "male":
+        try:
+            deva_beats = [_gurmukhi_to_devanagari(b) for b in beats]
+            audio_bytes = _synthesize_humanized_neural_beats(deva_beats, "hi-IN-MadhurNeural", "male")
+            voice_used = "hi-IN-MadhurNeural(pa)"
+            engine_used = "indian_neural_stdlib_v3"
+        except Exception:
+            audio_bytes = None
+    elif lang_clean in EDGE_NEURAL_VOICES:
         female_v, male_v = EDGE_NEURAL_VOICES[lang_clean]
         target_voice = male_v if gender_clean == "male" else female_v
         try:
-            audio_bytes = asyncio.run(_edge_synthesize_conversational_async(beats, target_voice))
+            audio_bytes = _synthesize_humanized_neural_beats(beats, target_voice, gender_clean)
             voice_used = target_voice
-            engine_used = "indian_neural_humanized_v2"
+            engine_used = "indian_neural_stdlib_v3"
         except Exception:
             audio_bytes = None
 

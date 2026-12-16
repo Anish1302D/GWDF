@@ -66,8 +66,8 @@ export default function ForecastChart({ history, forecast, t }) {
           <h3>{t.chart.title}</h3>
           <span className="chart-subnote">{t.forecastCard.deeperWorseNote}</span>
         </div>
-        <div className="chart-box">
-          <ResponsiveContainer width="100%" height={265}>
+        <div className="chart-box" style={{ height: 265, minHeight: 265, overflow: "hidden", position: "relative" }}>
+          <ResponsiveContainer width="99%" height={255}>
             <ComposedChart data={depthSeries} margin={{ top: 10, right: 18, left: 4, bottom: 8 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
               <XAxis dataKey="label" tick={{ fontSize: 11 }} />
@@ -123,8 +123,8 @@ export default function ForecastChart({ history, forecast, t }) {
       {rainSeries.length > 0 && (
         <div className="chart-card card">
           <h3>{t.chart.monsoonTitle}</h3>
-          <div className="chart-box-sm">
-            <ResponsiveContainer width="100%" height={180}>
+          <div className="chart-box-sm" style={{ height: 185, minHeight: 185, overflow: "hidden", position: "relative" }}>
+            <ResponsiveContainer width="99%" height={180}>
               <BarChart data={rainSeries} margin={{ top: 8, right: 16, left: 4, bottom: 4 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
                 <XAxis dataKey="year" tick={{ fontSize: 11 }} />
