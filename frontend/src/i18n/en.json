@@ -177,7 +177,13 @@
       "maize": "Maize",
       "cotton": "Cotton",
       "paddy": "Paddy (Rice)",
-      "sugarcane": "Sugarcane"
+      "sugarcane": "Sugarcane",
+      "ragi": "Ragi (Finger Millet / Nachni)",
+      "moong": "Moong (Green Gram)",
+      "barley": "Barley (Jau)",
+      "coconut": "Coconut / Arecanut Plantation",
+      "ginger": "Ginger / Turmeric (Spices)",
+      "apple": "Apple / Temperate Orchard & Rajma"
     },
     "notes": {
       "fitsBudget": "Fits seasonal water budget (~{waterMm} mm).",
@@ -187,6 +193,24 @@
       "watchAvoid": "Exceeds safe recharge budget ({rain} mm scenario rain).",
       "watchDrip": "Use micro-irrigation ({pct}% water saving) to protect water table.",
       "safeDrip": "Pair with subsurface/drip irrigation ({pct}% saving) to prevent drawdown."
+    },
+    "zones": {
+      "trans_gangetic": "Trans-Gangetic Wheat–Paddy–Cotton Belt",
+      "upper_gangetic": "Upper Gangetic Wheat–Sugarcane–Paddy Plain",
+      "east_gangetic_delta": "Eastern Gangetic Paddy–Mustard Delta",
+      "eastern_plateau": "Eastern Plateau & Rainfed Millet–Paddy Belt",
+      "northeast_hills": "North-Eastern Hills Rice–Ginger–Oilseed Zone",
+      "western_himalaya": "Himalayan Temperate Orchard–Barley–Maize Zone",
+      "arid_west_rj": "Western Arid Thar Pearl-Millet–Mustard Belt",
+      "semi_arid_east_rj": "Eastern Semi-Arid Mustard–Pulses–Soybean Belt",
+      "gujarat_semi_arid": "Gujarat Cotton–Groundnut–Millet Zone",
+      "central_malwa_mp": "Central Malwa Soybean–Wheat–Pulses Plateau",
+      "mh_vidarbha_marathwada": "Vidarbha & Marathwada Cotton–Soybean–Tur Belt",
+      "mh_western_plateau": "Western & North Maharashtra Sugarcane–Millet Belt",
+      "west_coast_humid": "West Coast Coconut–Paddy–Spice Zone",
+      "deccan_southern": "Southern Deccan Ragi–Groundnut–Paddy Plateau",
+      "east_coast_delta": "East Coast Coastal Paddy–Coconut–Pulse Delta",
+      "islands_tropical": "Tropical Island Coconut–Paddy–Spice Zone"
     }
   },
   "simulator": {
@@ -612,7 +636,12 @@
       "jowar": "Jowar (Sorghum)",
       "tur": "Tur / Arhar (Pigeon Pea)",
       "gram": "Gram (Chana)",
-      "moong": "Moong (Green Gram)"
+      "moong": "Moong (Green Gram)",
+      "ragi": "Ragi (Finger Millet)",
+      "barley": "Barley (Jau)",
+      "coconut": "Coconut (Copra)",
+      "ginger": "Ginger / Turmeric",
+      "apple": "Apple / Hill Orchard"
     }
   },
   "schemes": {

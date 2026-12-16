@@ -1,21 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { Wheat, CheckCircle2, AlertTriangle, XCircle } from "lucide-react";
 import { formatMessage } from "../i18n";
-
-const CROPS = [
-  { id: "bajra", name: "Bajra (Pearl Millet)", season: "Kharif", waterMm: 300, dripSavePct: 30 },
-  { id: "chana", name: "Chana (Chickpea / Gram)", season: "Rabi", waterMm: 320, dripSavePct: 35 },
-  { id: "mustard", name: "Mustard (Sarson)", season: "Rabi", waterMm: 340, dripSavePct: 30 },
-  { id: "jowar", name: "Jowar (Sorghum)", season: "Kharif/Rabi", waterMm: 360, dripSavePct: 30 },
-  { id: "tur", name: "Tur / Arhar (Pigeonpea)", season: "Kharif", waterMm: 480, dripSavePct: 40 },
-  { id: "wheat", name: "Wheat", season: "Rabi", waterMm: 480, dripSavePct: 35 },
-  { id: "groundnut", name: "Groundnut", season: "Kharif/Summer", waterMm: 510, dripSavePct: 40 },
-  { id: "soybean", name: "Soybean", season: "Kharif", waterMm: 530, dripSavePct: 35 },
-  { id: "maize", name: "Maize", season: "Kharif/Rabi", waterMm: 560, dripSavePct: 40 },
-  { id: "cotton", name: "Cotton", season: "Kharif", waterMm: 740, dripSavePct: 48 },
-  { id: "paddy", name: "Paddy (Rice)", season: "Kharif/Rabi", waterMm: 1200, dripSavePct: 35 },
-  { id: "sugarcane", name: "Sugarcane", season: "Annual", waterMm: 1850, dripSavePct: 50 },
-];
+import { getRegionalCropProfile } from "../utils/regionalCrops";
 
 export default function CropAdvisor({ forecast, t = {} }) {
   const [onlyRecommended, setOnlyRecommended] = useState(false);
@@ -24,6 +10,9 @@ export default function CropAdvisor({ forecast, t = {} }) {
   const namesT = ct.names || {};
   const seasonsT = ct.seasons || {};
 
+  const regionalProfile = useMemo(() => getRegionalCropProfile(forecast), [forecast]);
+  const zoneLabel = ct.zones?.[regionalProfile.zoneId] || "";
+
   const evaluated = useMemo(() => {
     if (!forecast || forecast.risk_class === "Insufficient Data") return [];
     const rc = forecast.risk_class;
@@ -31,7 +20,7 @@ export default function CropAdvisor({ forecast, t = {} }) {
     const rainPct = (forecast.rainfall_pct_of_normal || 100) / 100.0;
     const effectiveMonsoonMm = (forecast.normal_monsoon_mm || 750) * rainPct;
 
-    return CROPS.map((c) => {
+    return regionalProfile.crops.map((c) => {
       const localName = namesT[c.id] || c.name;
       const localSeason = seasonsT[c.season] || c.season;
       let status = "recommended"; // "recommended" | "drip" | "avoid"
@@ -89,7 +78,7 @@ export default function CropAdvisor({ forecast, t = {} }) {
 
       return { ...c, localName, localSeason, status, note };
     });
-  }, [forecast, namesT, seasonsT, notesT]);
+  }, [forecast, regionalProfile, namesT, seasonsT, notesT]);
 
   if (!evaluated.length) return null;
 
@@ -107,7 +96,10 @@ export default function CropAdvisor({ forecast, t = {} }) {
         <div className="scenario-title-row">
           <Wheat size={19} className="accent-icon" aria-hidden="true" />
           <div>
-            <h3>{ct.title || "Smart Crop Water-Budget & Sowing Matrix"}</h3>
+            <h3>
+              {ct.title || "Smart Crop Water-Budget & Sowing Matrix"}
+              {zoneLabel && <span className="zone-belt-pill">{zoneLabel}</span>}
+            </h3>
             <p className="muted-text">
               {formatMessage(
                 ct.subtitle ||

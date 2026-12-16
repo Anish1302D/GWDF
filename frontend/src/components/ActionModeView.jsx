@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ClipboardList,
   CheckCircle2,
@@ -32,6 +32,7 @@ import {
   estimateCropShiftIncome,
   rankIncomePerDrop,
 } from "../utils/incomePerDropEngine";
+import { getRegionalCropProfile } from "../utils/regionalCrops";
 import { buildPlanUrl, planVerificationCode } from "../utils/planShare";
 import { formatMessage } from "../i18n";
 import RiskBadge from "./RiskBadge";
@@ -75,18 +76,28 @@ export default function ActionModeView({
   initialPlanState = null,
   t = {},
 }) {
+  const regionalProfile = useMemo(() => getRegionalCropProfile(forecast), [forecast]);
+
   const [cultivatedArea, setCultivatedArea] = useState(
     () => initialPlanState?.cultivatedArea ?? 120
   );
   const [areaUnit, setAreaUnit] = useState(
     () => initialPlanState?.areaUnit || "ha"
   ); // "ha" | "acres"
+  const [cropMixCustom, setCropMixCustom] = useState(() =>
+    Boolean(initialPlanState?.cropShares && Object.keys(initialPlanState.cropShares).length > 0)
+  );
   const [cropShares, setCropShares] = useState(() => {
-    const defaults = Object.fromEntries(ACTION_CROPS.map((c) => [c.id, c.defaultSharePct]));
+    const defaults = regionalProfile.defaultActionMix;
     return initialPlanState?.cropShares && Object.keys(initialPlanState.cropShares).length > 0
       ? { ...defaults, ...initialPlanState.cropShares }
       : defaults;
   });
+
+  useEffect(() => {
+    if (cropMixCustom) return;
+    setCropShares(regionalProfile.defaultActionMix);
+  }, [regionalProfile, cropMixCustom]);
   const [numBorewells, setNumBorewells] = useState(
     () => initialPlanState?.numBorewells ?? 35
   );
@@ -173,8 +184,9 @@ export default function ActionModeView({
       rankIncomePerDrop({
         normalMonsoonMm: budget.normalMonsoonMm,
         rainfallPct: activeScen.rainfallPct,
+        allowedCropIds: regionalProfile.cropIds,
       }),
-    [budget.normalMonsoonMm, activeScen.rainfallPct]
+    [budget.normalMonsoonMm, activeScen.rainfallPct, regionalProfile.cropIds]
   );
 
   const reportCropShiftEcon = useMemo(
@@ -696,11 +708,10 @@ export default function ActionModeView({
               <button
                 type="button"
                 className="btn-ghost"
-                onClick={() =>
-                  setCropShares(
-                    Object.fromEntries(ACTION_CROPS.map((c) => [c.id, c.defaultSharePct]))
-                  )
-                }
+                onClick={() => {
+                  setCropMixCustom(false);
+                  setCropShares(regionalProfile.defaultActionMix);
+                }}
               >
                 {am.resetMix || "Reset Default Mix"}
               </button>
@@ -727,12 +738,13 @@ export default function ActionModeView({
                         max={100}
                         step={1}
                         value={cropShares[c.id] ?? 0}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          setCropMixCustom(true);
                           setCropShares((prev) => ({
                             ...prev,
                             [c.id]: Number(e.target.value),
-                          }))
-                        }
+                          }));
+                        }}
                         aria-label={cLabel}
                       />
                       <input
@@ -740,12 +752,13 @@ export default function ActionModeView({
                         min={0}
                         max={100}
                         value={cropShares[c.id] ?? 0}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          setCropMixCustom(true);
                           setCropShares((prev) => ({
                             ...prev,
                             [c.id]: Math.max(0, Math.min(100, Number(e.target.value) || 0)),
-                          }))
-                        }
+                          }));
+                        }}
                         className="crop-pct-num"
                         aria-label={`${cLabel} %`}
                       />
@@ -1294,6 +1307,7 @@ export default function ActionModeView({
         <div className="action-bottom-col">
           <IncomePerDropCard
             budget={budget}
+            forecast={forecast}
             localizeActionTitle={localizeActionTitle}
             t={t}
           />

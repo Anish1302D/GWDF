@@ -14,6 +14,7 @@ import {
   rankIncomePerDrop,
 } from "./incomePerDropEngine.js";
 import { buildPlanUrl, decodePlanState, encodePlanState, planVerificationCode, readDeepLink } from "./planShare.js";
+import { getRegionalCropProfile, resolveZoneId } from "./regionalCrops.js";
 
 const FORECAST = {
   block_id: "MH-PUN-002",
@@ -157,4 +158,40 @@ test("plan links: verification code is deterministic and changes when inputs cha
   assert.match(a, /^WC-[0-9A-F]{4}-[0-9A-F]{4}$/);
   assert.equal(a, b);
   assert.notEqual(a, c);
+});
+
+// ---------------- Regional ICAR Crop Suitability ----------------
+
+test("regional crops: adapts crop catalog to agro-climatic zones and excludes non-growing crops", () => {
+  const kerala = getRegionalCropProfile({ state_code: "KL", district: "Thrissur", elev_m: 12, normal_monsoon_mm: 2400 });
+  assert.equal(resolveZoneId({ state_code: "KL", district: "Thrissur", elev_m: 12 }), "west_coast_humid");
+  assert.ok(kerala.cropIds.includes("coconut"));
+  assert.ok(kerala.cropIds.includes("paddy"));
+  assert.ok(!kerala.cropIds.includes("cotton"));
+  assert.ok(!kerala.cropIds.includes("apple"));
+  assert.equal(kerala.defaultActionMix.cotton, 0);
+
+  const ladakh = getRegionalCropProfile({ state_code: "LA", district: "Leh", elev_m: 3500, normal_monsoon_mm: 180 });
+  assert.ok(ladakh.cropIds.includes("barley"));
+  assert.ok(ladakh.cropIds.includes("apple"));
+  assert.ok(!ladakh.cropIds.includes("sugarcane"));
+  assert.ok(!ladakh.cropIds.includes("cotton"));
+  assert.ok(!ladakh.cropIds.includes("coconut"));
+
+  const vidarbha = getRegionalCropProfile({ state_code: "MH", district: "Nagpur", elev_m: 310, normal_monsoon_mm: 950 });
+  const westMh = getRegionalCropProfile({ state_code: "MH", district: "Pune", elev_m: 560, normal_monsoon_mm: 620 });
+  assert.ok(vidarbha.cropIds.includes("cotton"));
+  assert.ok(vidarbha.cropIds.includes("soybean"));
+  assert.ok(westMh.cropIds.includes("sugarcane"));
+  assert.notDeepEqual(vidarbha.defaultActionMix, westMh.defaultActionMix);
+
+  const rajasthanArid = getRegionalCropProfile({ state_code: "RJ", district: "Jodhpur", elev_m: 230, normal_monsoon_mm: 320 });
+  assert.ok(rajasthanArid.cropIds.includes("bajra"));
+  assert.ok(rajasthanArid.cropIds.includes("mustard"));
+  assert.ok(!rajasthanArid.cropIds.includes("paddy"));
+  assert.ok(!rajasthanArid.cropIds.includes("sugarcane"));
+
+  const rankedKerala = rankIncomePerDrop({ normalMonsoonMm: 2400, allowedCropIds: kerala.cropIds });
+  assert.ok(rankedKerala.rows.some((r) => r.id === "coconut"));
+  assert.ok(!rankedKerala.rows.some((r) => r.id === "cotton"));
 });

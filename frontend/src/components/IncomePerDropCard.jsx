@@ -1,6 +1,7 @@
 import React, { useMemo } from "react";
 import { IndianRupee, Landmark } from "lucide-react";
 import { estimateCropShiftIncome, rankIncomePerDrop } from "../utils/incomePerDropEngine";
+import { getRegionalCropProfile } from "../utils/regionalCrops";
 import { formatMessage } from "../i18n";
 
 export const ACTION_SCHEME_MAP = {
@@ -52,6 +53,7 @@ function fmtRsCompact(rs) {
 
 export default function IncomePerDropCard({
   budget,
+  forecast,
   localizeActionTitle,
   t = {},
 }) {
@@ -59,13 +61,16 @@ export default function IncomePerDropCard({
   const sch = t.schemes || {};
   const activeScen = budget?.activeScenario;
 
+  const regionalProfile = useMemo(() => getRegionalCropProfile(forecast), [forecast]);
+
   const ranked = useMemo(
     () =>
       rankIncomePerDrop({
         normalMonsoonMm: budget?.normalMonsoonMm || 750,
         rainfallPct: activeScen?.rainfallPct || 100,
+        allowedCropIds: regionalProfile.cropIds,
       }),
-    [budget?.normalMonsoonMm, activeScen?.rainfallPct]
+    [budget?.normalMonsoonMm, activeScen?.rainfallPct, regionalProfile.cropIds]
   );
 
   const shiftImpact = useMemo(

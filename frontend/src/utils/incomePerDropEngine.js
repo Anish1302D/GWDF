@@ -26,9 +26,14 @@ export const INCOME_CROPS = [
   { id: "mustard", season: "rabi", waterMm: 350, yieldQ: 14.5, price: 6200, priceRef: "MSP RMS 2026-27" },
   { id: "bajra", season: "kharif", waterMm: 350, yieldQ: 15, price: 2775, priceRef: "MSP KMS 2025-26" },
   { id: "jowar", season: "kharif", waterMm: 400, yieldQ: 10.5, price: 3699, priceRef: "MSP KMS 2025-26" },
+  { id: "ragi", season: "kharif", waterMm: 340, yieldQ: 17.5, price: 4886, priceRef: "MSP KMS 2025-26" },
+  { id: "barley", season: "rabi", waterMm: 290, yieldQ: 29, price: 2150, priceRef: "MSP RMS 2026-27" },
   { id: "tur", season: "kharif", waterMm: 500, yieldQ: 8, price: 8000, priceRef: "MSP KMS 2025-26" },
   { id: "gram", season: "rabi", waterMm: 300, yieldQ: 12, price: 5875, priceRef: "MSP RMS 2026-27" },
   { id: "moong", season: "kharif", waterMm: 300, yieldQ: 5.5, price: 8768, priceRef: "MSP KMS 2025-26" },
+  { id: "coconut", season: "annual", waterMm: 950, yieldQ: 11.5, price: 11582, priceRef: "MSP Copra 2025-26" },
+  { id: "ginger", season: "kharif", waterMm: 620, yieldQ: 52, price: 4200, priceRef: "NHB Indicative" },
+  { id: "apple", season: "annual", waterMm: 520, yieldQ: 68, price: 5200, priceRef: "NHB Indicative" },
 ];
 
 // Effective (green-water) rain rules per growing season.
@@ -74,9 +79,15 @@ export function computeCropEconomics(crop, scenarioRainMm, yieldOverrideQ = null
   };
 }
 
-export function rankIncomePerDrop({ normalMonsoonMm = 750, rainfallPct = 100, yieldOverrides = {} } = {}) {
+export function rankIncomePerDrop({ normalMonsoonMm = 750, rainfallPct = 100, yieldOverrides = {}, allowedCropIds = null } = {}) {
   const rain = (Math.max(120, Number(normalMonsoonMm) || 750) * (Number(rainfallPct) || 100)) / 100;
-  const rows = INCOME_CROPS.map((c) => computeCropEconomics(c, rain, yieldOverrides[c.id]));
+  // Map CropAdvisor ID 'chana' cleanly to IncomeCrop ID 'gram' when filtering regionally
+  let allowedSet = null;
+  if (Array.isArray(allowedCropIds) && allowedCropIds.length > 0) {
+    allowedSet = new Set(allowedCropIds.map((id) => (id === "chana" ? "gram" : id)));
+  }
+  const sourceCrops = allowedSet ? INCOME_CROPS.filter((c) => allowedSet.has(c.id)) : INCOME_CROPS;
+  const rows = sourceCrops.map((c) => computeCropEconomics(c, rain, yieldOverrides[c.id]));
   rows.sort((a, b) => b.rupeesPerKL - a.rupeesPerKL);
   const best = rows[0]?.rupeesPerKL || 1;
   return {

@@ -896,6 +896,32 @@ body {
   cursor: pointer;
 }
 
+.zone-belt-pill {
+  display: inline-block;
+  margin-left: 0.5rem;
+  vertical-align: middle;
+  background: #e0f2fe;
+  color: #0369a1;
+  border: 1px solid #bae6fd;
+  border-radius: 999px;
+  padding: 0.14rem 0.55rem;
+  font-size: 0.71rem;
+  font-weight: 700;
+}
+
+.zone-belt-pill {
+  display: inline-block;
+  margin-left: 0.5rem;
+  vertical-align: middle;
+  background: #e0f2fe;
+  color: #0369a1;
+  border: 1px solid #bae6fd;
+  border-radius: 999px;
+  padding: 0.14rem 0.55rem;
+  font-size: 0.71rem;
+  font-weight: 700;
+}
+
 .crop-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
