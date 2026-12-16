@@ -583,7 +583,7 @@ export default function App() {
                               {effectiveForecast.lower_bound?.toFixed(1)} – {effectiveForecast.upper_bound?.toFixed(1)} m
                             </strong>
                             <span className="metric-sub">
-                              Target: {effectiveForecast.forecast_season}
+                              {t.forecastCard?.nextSeason || "Target"}: {effectiveForecast.forecast_season}
                             </span>
                           </div>
 
